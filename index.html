@@ -10518,11 +10518,11 @@ function renderSettlement(container) {
     <div class="page-header">
       <span class="ph-icon">${DOG_ICONS['settlement']}</span>
       <span class="ph-title">结算材料</span>
-      <span class="ph-desc">联动销售清单 · 一次生成签收单、结算单与开票申请表</span>
+      <span class="ph-desc">联动销售清单 · 一次生成合并结算表（签收 / 结算 / 开票）</span>
     </div>
     <div class="card">
       <div class="section-head">
-        <div><div class="section-title">选择销售清单</div><div class="section-sub">可多选并合并清单导出；单价自动取产品信息中的结算价格，剩余数量回写来源清单</div></div>
+        <div><div class="section-title">选择销售清单</div><div class="section-sub">可多选并合并清单导出；结算价取产品信息中的结算价格，开票单价取销售价格，剩余数量回写来源清单</div></div>
         <button class="btn btn-text btn-sm" onclick="openSettleTemplatesModal()">模板设置</button>
       </div>
       ${sales.length ? `
@@ -10537,10 +10537,10 @@ function renderSettlement(container) {
       <div class="section-head"><div class="section-title">已生成材料</div></div>
       ${docs.length ? `<div class="bill-scroll"><table class="bill-table"><thead><tr><th>销售清单</th><th>生成时间</th><th>本单数量</th><th>金额</th><th>操作</th></tr></thead><tbody>
         ${docs.map(d => `<tr><td>${escHtml(d.billNo || d.productName || '—')}</td><td>${escHtml(d.createdAt)}</td><td>${d.lines.reduce((n, l) => n + (Number(l.qty) || 0), 0)}</td><td class="bill-total">${money(d.lines.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0))}</td><td><div class="bill-actions">
-          ${Object.keys(SETTLE_TEMPLATE_NAMES).map(k => `<button class="btn btn-outline btn-sm" onclick="exportSettlementDoc('${d.id}','${k}')">${SETTLE_TEMPLATE_NAMES[k]}</button>`).join('')}
+          <button class="btn btn-outline btn-sm" onclick="exportSettlementDoc('${d.id}','merged')">导出合并表</button>
           <button class="btn btn-danger btn-sm" onclick="deleteSettleDoc('${d.id}')">删除</button>
         </div></td></tr>`).join('')}
-      </tbody></table></div>` : emptyState('📑', '还没有生成材料', '选择销售清单，设置本单数量后即可导出三份结算材料。')}
+      </tbody></table></div>` : emptyState('📑', '还没有生成材料', '选择销售清单，设置本单数量后即可导出一张合并结算表。')}
     </div>
   `;
   if ((settleDraft.salesIds || []).length) loadSettleSales(settleDraft.salesIds);
@@ -10564,6 +10564,20 @@ function settleLineProduct(sale, line) {
 function settlePriceFromProduct(p) {
   const v = Number((p && p.values && p.values.tnPrice) || 0);
   return v > 0 ? v : 0;
+}
+// 开票申请表的商品单价取产品信息中的销售价格（salePrice）
+function settleSalePriceFromProduct(p) {
+  const v = Number((p && p.values && p.values.salePrice) || 0);
+  return v > 0 ? v : 0;
+}
+function settleDocSalePrice(l, doc) {
+  let p = null;
+  if (l && l.productId) p = Store.getProducts().find(x => x.id === l.productId);
+  if (!p) {
+    const sale = (l && l.saleId) ? Store.getSales().find(x => x.id === l.saleId) : null;
+    p = settleLineProduct(sale, l) || poMatchProductName((l && l.productName) || (doc && doc.productName) || '').product;
+  }
+  return settleSalePriceFromProduct(p) || Number(l && l.unitPrice) || 0;
 }
 function loadSettleSales(ids) {
   if (Array.isArray(ids)) settleDraft.salesIds = ids.slice();
@@ -10696,7 +10710,7 @@ function renderSettleLines() {
       <button class="btn btn-text btn-sm" onclick="addSettleLine()">＋ 添加一行</button>
       <span class="form-actions-spacer"></span>
       <span id="st-summary" class="calc-total"></span>
-      <button class="btn btn-primary btn-sm" onclick="generateSettlement()">生成三份材料并导出</button>
+      <button class="btn btn-primary btn-sm" onclick="generateSettlement()">生成合并表并导出</button>
     </div>`;
   renderSettleSummary();
 }
@@ -10759,10 +10773,10 @@ function generateSettlement() {
   const docs = Store.getSettleDocs();
   docs.unshift(doc);
   Store.saveSettleDocs(docs);
-  Object.keys(SETTLE_TEMPLATE_NAMES).forEach(k => exportSettlementDoc(doc.id, k));
+  exportSettlementDoc(doc.id, 'merged');
   settleDraft = { salesIds: [], lines: [] };
   renderPage('settlement');
-  showToast('已合并 ' + selected.length + ' 份清单，三份结算材料已生成并导出');
+  showToast('已合并 ' + selected.length + ' 份清单，一张合并结算表已生成并导出');
 }
 
 const SETTLE_FIELD_ALIASES = {
@@ -10789,46 +10803,73 @@ function settleDocLinePrice(l, doc) {
   }
   return 0;
 }
+// 三个模板的表头取并集：同名项只保留一次，不同项全部保留
+function settlementMergedHeaders() {
+  const saved = Store.getSettleTemplates();
+  const headers = [];
+  Object.keys(SETTLE_TEMPLATE_NAMES).forEach(k => {
+    const raw = saved[k];
+    const tpl = Array.isArray(raw) ? { headers: raw } : (raw || {});
+    const hs = (tpl.headers && tpl.headers.length ? tpl.headers : SETTLE_TEMPLATES_DEFAULT[k]) || [];
+    hs.forEach(h => {
+      const s = String(h || '').trim();
+      if (s && headers.indexOf(s) < 0) headers.push(s);
+    });
+  });
+  return headers;
+}
+// 结算/签收用结算价格，开票的「单价 / 金额」用销售价格
+function settleCellValue(h, l, doc, i, type) {
+  const s = String(h || '').trim();
+  const qty = Number(l.qty) || 0;
+  const combo = [l.style, l.color, l.size].filter(Boolean).join('/') || doc.spec || '';
+  const settlePrice = settleDocLinePrice(l, doc);
+  const salePrice = settleDocSalePrice(l, doc);
+  const invoiceMode = type === 'invoice' || type === 'merged';
+  if (s === '序号' || s === '编号') return i + 1;
+  if (s.indexOf('结算金额') >= 0) return +(qty * settlePrice).toFixed(2);
+  if (s.indexOf('金额') >= 0) return +(qty * (invoiceMode ? salePrice : settlePrice)).toFixed(2);
+  if (s.indexOf('销售单价') >= 0 || s.indexOf('结算单价') >= 0) return settlePrice;
+  if (s.indexOf('单价') >= 0 || s.indexOf('售价') >= 0) return invoiceMode ? salePrice : settlePrice;
+  if (s.indexOf('规格型号') >= 0) return combo;
+  // 自定义模板别名表头按字段语义填充
+  const field = settleFieldOf(s);
+  if (field === 'productName') return l.productName || doc.productName;
+  if (field === 'style') return l.style || doc.spec || '';
+  if (field === 'color') return l.color || '';
+  if (field === 'size') return l.size || '';
+  if (field === 'qty') return qty;
+  if (field === 'unit') return '件';
+  if (field === 'note') return '';
+  return '';
+}
+function settleRowsForHeaders(headers, doc, type) {
+  return (doc.lines || []).map((l, i) => headers.map(h => settleCellValue(h, l, doc, i, type)));
+}
 function settlementAoa(doc, type) {
   const rawTpl = Store.getSettleTemplates()[type];
   const tpl = Array.isArray(rawTpl) ? { headers: rawTpl, preamble: [] } : (rawTpl || {});
   const headers = tpl.headers && tpl.headers.length ? tpl.headers : SETTLE_TEMPLATES_DEFAULT[type];
-  const map = {
-    '序号': null, '产品名称': doc.productName, '款式': doc.spec || '', '颜色': null, '尺码': null,
-    '数量': null, '销售单价': null, '结算金额': null, '金额': null,
-    '规格型号': null, '单位': '件', '单价': null, '备注': ''
-  };
-  const rows = doc.lines.map((l, i) => headers.map(h => {
-    if (h === '序号') return i + 1;
-    if (h === '款式') return l.style || doc.spec || '';
-    if (h === '颜色') return l.color || '';
-    if (h === '尺码') return l.size || '';
-    if (h === '数量') return l.qty || 0;
-    if (h === '销售单价' || h === '单价') return settleDocLinePrice(l, doc);
-    if (h === '结算金额' || h === '金额') return +((Number(l.qty) || 0) * settleDocLinePrice(l, doc)).toFixed(2);
-    if (h === '规格型号') return [l.style, l.color, l.size].filter(Boolean).join('/') || doc.spec || '';
-    // 自定义模板使用了别名表头时，按字段语义填充
-    const field = settleFieldOf(h);
-    const combo = [l.style, l.color, l.size].filter(Boolean).join('/') || doc.spec || '';
-    if (field === 'productName') return l.productName || doc.productName;
-    if (field === 'style') return l.style || doc.spec || '';
-    if (field === 'color') return l.color || '';
-    if (field === 'size') return h === '规格型号' ? combo : (l.size || '');
-    if (field === 'qty') return l.qty || 0;
-    if (field === 'unitPrice') return settleDocLinePrice(l, doc);
-    if (field === 'amount') return +((Number(l.qty) || 0) * settleDocLinePrice(l, doc)).toFixed(2);
-    if (field === 'unit') return '件';
-    return map[h] !== undefined && map[h] !== null ? map[h] : '';
-  }));
   return (tpl.preamble || []).concat(
     [[SETTLE_TEMPLATE_NAMES[type]], ['销售单号：' + (doc.billNo || '—'), '生成日期：' + doc.createdAt], [], headers],
-    rows
+    settleRowsForHeaders(headers, doc, type)
   );
+}
+// 一张合并表：签收单 / 结算单 / 开票申请表的表头去重合并，一次导出
+function settlementMergedAoa(doc) {
+  const headers = settlementMergedHeaders();
+  return [
+    ['结算材料合并表（货品签收单 / 结算单 / 开票申请表）'],
+    ['销售单号：' + (doc.billNo || '—'), '生成日期：' + doc.createdAt],
+    [], headers
+  ].concat(settleRowsForHeaders(headers, doc, 'merged'));
 }
 function exportSettlementDoc(docId, type) {
   const doc = Store.getSettleDocs().find(x => x.id === docId);
   if (!doc) return;
-  downloadAoa(settlementAoa(doc, type), SETTLE_TEMPLATE_NAMES[type] + '_' + (doc.billNo || doc.productName || '销售单') + '.xlsx', SETTLE_TEMPLATE_NAMES[type]);
+  const merged = type === 'merged';
+  const name = merged ? '结算材料合并表' : SETTLE_TEMPLATE_NAMES[type];
+  downloadAoa(merged ? settlementMergedAoa(doc) : settlementAoa(doc, type), name + '_' + (doc.billNo || doc.productName || '销售单') + '.xlsx', name);
 }
 
 // 删除已生成的结算材料，并把占用的「已结算数量」退回销售清单
@@ -10866,7 +10907,7 @@ function openSettleTemplatesModal() {
   const tpl = Store.getSettleTemplates();
   showModal(`
     <div class="modal-title">⚙️ 结算材料模板设置</div>
-    <div class="section-sub" style="margin-bottom:12px;">可上传现成 Excel / Word（.docx）模板，自动识别表头与前导内容，也可直接用逗号编辑表头；修改后下次生成生效。</div>
+    <div class="section-sub" style="margin-bottom:12px;">三套模板的表头合并去重后生成一张表；可上传 Excel / Word（.docx）模板或直接用逗号编辑表头，修改后下次生成生效。</div>
     ${Object.keys(SETTLE_TEMPLATE_NAMES).map(k => `
       <div class="form-group">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">

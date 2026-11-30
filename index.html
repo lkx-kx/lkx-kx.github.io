@@ -3459,8 +3459,10 @@ body {
 .st-pick-row:last-child { border-bottom: 0; }
 .st-pick-row:hover { background: var(--cream-bg); }
 .st-pick-row.active { background: rgba(247,114,52,.07); box-shadow: inset 3px 0 0 var(--accent-caramel); }
-.st-pick-radio { width: 15px; height: 15px; border: 1px solid var(--border-soft); border-radius: 50%; flex-shrink: 0; }
-.st-pick-row.active .st-pick-radio { border: 4px solid var(--accent-caramel); background: var(--cream-card); }
+.st-pick-check { width: 15px; height: 15px; border: 1px solid var(--border-soft); border-radius: 4px; flex-shrink: 0; position: relative; }
+.st-pick-row.active .st-pick-check { background: var(--accent-caramel); border-color: var(--accent-caramel); }
+.st-pick-row.active .st-pick-check::after { content: '✓'; position: absolute; left: 2px; top: -3px; color: #FFFFFF; font-size: 12px; font-weight: 700; }
+.st-pick-count { margin-right: auto; font-size: 12.5px; color: var(--text-sub); }
 .st-pick-main { flex: 1; min-width: 0; }
 .st-pick-name { display: block; font-size: 13px; font-weight: 600; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-pick-sub { display: block; font-size: 11px; color: var(--text-light); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3656,20 +3658,6 @@ html[data-theme="dark"] .cal-sched { color: #1D2129 !important; }
       </div>
     </div>
 
-    <div class="nav-group" id="nav-group-data" data-group="data">
-      <div class="nav-group-head" onclick="toggleNavGroup('data')">
-        <span class="icon">🗄️</span><span class="grp-label">数据处理中心</span><span class="chev chev-line"></span>
-      </div>
-      <div class="nav-children">
-        <div class="nav-item" data-page="po-orders" onclick="navigate('po-orders')">
-          <span class="icon">📄</span><span>采购订单</span>
-        </div>
-        <div class="nav-item" data-page="settlement" onclick="navigate('settlement')">
-          <span class="icon">🧾</span><span>结算材料</span>
-        </div>
-      </div>
-    </div>
-
     <div class="nav-group" id="nav-group-notes" data-group="notes">
       <div class="nav-group-head" onclick="toggleNavGroup('notes')">
         <span class="icon">📔</span><span class="grp-label">记事簿</span><span class="chev chev-line"></span>
@@ -3689,6 +3677,21 @@ html[data-theme="dark"] .cal-sched { color: #1D2129 !important; }
         </div>
       </div>
     </div>
+
+    <div class="nav-group" id="nav-group-data" data-group="data">
+      <div class="nav-group-head" onclick="toggleNavGroup('data')">
+        <span class="icon">🗄️</span><span class="grp-label">数据处理中心</span><span class="chev chev-line"></span>
+      </div>
+      <div class="nav-children">
+        <div class="nav-item" data-page="po-orders" onclick="navigate('po-orders')">
+          <span class="icon">📄</span><span>采购订单</span>
+        </div>
+        <div class="nav-item" data-page="settlement" onclick="navigate('settlement')">
+          <span class="icon">🧾</span><span>结算材料</span>
+        </div>
+      </div>
+    </div>
+
   </div>
 
   <div class="sidebar-footer" data-page-node-id="IY9RwSjFBEBcI0mymUmvMe">
@@ -10369,12 +10372,12 @@ function renderPoPreview() {
   const aggQty = agg.reduce((n, a) => n + (Number(a.qty) || 0), 0);
   box.innerHTML = `
     <div class="po-result">
-      <div class="section-head"><div><div class="section-title">字段映射</div><div class="section-sub">来源：${escHtml(poDraft.fileName)} · 共 ${poDraft.rows.length} 行</div>${srcHint}</div></div>
-      <div class="map-grid">${mappingHtml}</div>
-      <div class="section-head" style="margin-top:8px;"><div><div class="section-title">明细预览${poDraft.rows.length > 40 ? '（前 40 行）' : ''}</div><div class="section-sub">以下为附件原始明细</div></div></div>
-      <div class="bill-scroll"><table class="bill-table po-table"><thead><tr>${PO_HEADER_KEYS.map(k => `<th>${PO_FIELD_LABELS[k]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="section-head" style="margin-top:14px;"><div><div class="section-title">按产品名称汇总</div><div class="section-sub">共 ${agg.length} 个产品 · 合计数量 ${aggQty} · 合计金额 ¥${aggTotal.toFixed(2)} · 已自动匹配产品库名称</div></div></div>
+      <div class="section-head"><div><div class="section-title">按产品名称汇总</div><div class="section-sub">共 ${agg.length} 个产品 · 合计数量 ${aggQty} · 合计金额 ¥${aggTotal.toFixed(2)} · 已自动匹配产品库名称</div></div></div>
       <div class="bill-scroll"><table class="bill-table po-table"><thead><tr>${tplHeaders.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead><tbody>${aggRows}</tbody></table></div>
+      <div class="section-head" style="margin-top:14px;"><div><div class="section-title">字段映射</div><div class="section-sub">来源：${escHtml(poDraft.fileName)} · 共 ${poDraft.rows.length} 行</div>${srcHint}</div></div>
+      <div class="map-grid">${mappingHtml}</div>
+      <div class="section-head" style="margin-top:14px;"><div><div class="section-title">明细预览${poDraft.rows.length > 40 ? '（前 40 行）' : ''}</div><div class="section-sub">以下为附件原始明细</div></div></div>
+      <div class="bill-scroll"><table class="bill-table po-table"><thead><tr>${PO_HEADER_KEYS.map(k => `<th>${PO_FIELD_LABELS[k]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
       <div class="form-actions">
         <button class="btn btn-text btn-sm" onclick="clearPoDraft()">清空</button>
         <button class="btn btn-outline btn-sm" onclick="savePoBatch()">保存加工记录</button>
@@ -10500,7 +10503,7 @@ function deletePoBatch(id) {
   renderPage('po-orders');
 }
 /* ---- 结算材料 ---- */
-let settleDraft = { salesId: '', lines: [] };
+let settleDraft = { salesIds: [], lines: [] };
 
 function settleSalesLabel(s) {
   if (!s) return '';
@@ -10510,7 +10513,7 @@ function settleSalesLabel(s) {
 function renderSettlement(container) {
   const sales = Store.getSales();
   const docs = Store.getSettleDocs();
-  const current = sales.find(s => s.id === settleDraft.salesId);
+  const current = sales.filter(s => (settleDraft.salesIds || []).indexOf(s.id) >= 0);
   container.innerHTML = `
     <div class="page-header">
       <span class="ph-icon">${DOG_ICONS['settlement']}</span>
@@ -10519,12 +10522,12 @@ function renderSettlement(container) {
     </div>
     <div class="card">
       <div class="section-head">
-        <div><div class="section-title">选择销售清单</div><div class="section-sub">可修改本单实际数量与销售单价，剩余数量自动回写销售清单</div></div>
+        <div><div class="section-title">选择销售清单</div><div class="section-sub">可多选并合并清单导出；单价自动取产品信息中的结算价格，剩余数量回写来源清单</div></div>
         <button class="btn btn-text btn-sm" onclick="openSettleTemplatesModal()">模板设置</button>
       </div>
       ${sales.length ? `
         <button type="button" class="input sa-picker-trigger" onclick="openSettleSalesPicker()">
-          <span class="sa-picker-summary ${current ? '' : 'placeholder'}" id="st-sales-summary">${current ? escHtml(settleSalesLabel(current)) : '点击选择销售清单'}</span>
+          <span class="sa-picker-summary ${current.length ? '' : 'placeholder'}" id="st-sales-summary">${current.length ? escHtml(current.length === 1 ? settleSalesLabel(current[0]) : '已选 ' + current.length + ' 份清单：' + current.map(s => s.billNo || s.productName || '未命名').join('、')) : '点击选择销售清单（可多选）'}</span>
           <span class="sa-picker-arrow">▸</span>
         </button>
         <div id="st-lines"></div>
@@ -10537,44 +10540,84 @@ function renderSettlement(container) {
           ${Object.keys(SETTLE_TEMPLATE_NAMES).map(k => `<button class="btn btn-outline btn-sm" onclick="exportSettlementDoc('${d.id}','${k}')">${SETTLE_TEMPLATE_NAMES[k]}</button>`).join('')}
           <button class="btn btn-danger btn-sm" onclick="deleteSettleDoc('${d.id}')">删除</button>
         </div></td></tr>`).join('')}
-      </tbody></table></div>` : emptyState('📑', '还没有生成材料', '选择一条销售清单，设置本单数量后即可导出三份结算材料。')}
+      </tbody></table></div>` : emptyState('📑', '还没有生成材料', '选择销售清单，设置本单数量后即可导出三份结算材料。')}
     </div>
   `;
-  if (settleDraft.salesId) loadSettleSales(settleDraft.salesId);
+  if ((settleDraft.salesIds || []).length) loadSettleSales(settleDraft.salesIds);
 }
 
-function loadSettleSales(id) {
-  if (typeof id === 'string') settleDraft.salesId = id;
-  const sale = Store.getSales().find(x => x.id === settleDraft.salesId);
+// 按规格回溯来源产品：优先产品 id，其次整批采购明细匹配，最后按名称匹配产品库
+function settleLineProduct(sale, line) {
+  let p = null;
+  if (sale && sale.productId) p = Store.getProducts().find(x => x.id === sale.productId);
+  if (!p && sale && sale.batchId) {
+    const batch = purchaseBatchList(Store.getPurchases()).find(b => b.id === sale.batchId);
+    const row = batch && (batch.rows || []).find(b => {
+      if (b.lines && b.lines.length) return b.lines.some(l => settledMatches(line, l));
+      return (line.size || '') === (b.spec || '');
+    });
+    if (row) p = (row.productId && Store.getProducts().find(x => x.id === row.productId)) || poMatchProductName(row.productName).product;
+  }
+  if (!p) p = poMatchProductName((line && line.productName) || (sale && (sale.productName || sale.batchName)) || '').product;
+  return p;
+}
+function settlePriceFromProduct(p) {
+  const v = Number((p && p.values && p.values.tnPrice) || 0);
+  return v > 0 ? v : 0;
+}
+function loadSettleSales(ids) {
+  if (Array.isArray(ids)) settleDraft.salesIds = ids.slice();
+  else if (typeof ids === 'string') settleDraft.salesIds = ids ? [ids] : [];
+  const byId = new Map(Store.getSales().map(s => [s.id, s]));
+  const sales = (settleDraft.salesIds || []).map(id => byId.get(id)).filter(Boolean);
+  settleDraft.salesIds = sales.map(s => s.id);
   const summary = document.getElementById('st-sales-summary');
   if (summary) {
-    summary.textContent = sale ? settleSalesLabel(sale) : '点击选择销售清单';
-    summary.className = 'sa-picker-summary' + (sale ? '' : ' placeholder');
+    summary.textContent = sales.length
+      ? (sales.length === 1 ? settleSalesLabel(sales[0]) : '已选 ' + sales.length + ' 份清单：' + sales.map(s => s.billNo || s.productName || '未命名').join('、'))
+      : '点击选择销售清单（可多选）';
+    summary.className = 'sa-picker-summary' + (sales.length ? '' : ' placeholder');
   }
   const box = document.getElementById('st-lines');
   if (!box) return;
-  if (!sale) { settleDraft = { salesId: '', lines: [] }; box.innerHTML = ''; return; }
-  const remaining = salesRemainingLines(sale);
-  const base = remaining.length ? remaining : (sale.lines && sale.lines.length ? sale.lines : [{ color: '', size: sale.spec || '', qty: Number(sale.qty) || 0, unitPrice: Number(sale.unitPrice) || 0 }]);
-  settleDraft = { salesId: sale.id, lines: base.map(l => ({ style: l.style || '', color: l.color || '', size: l.size || '', qty: Number(l.qty) || 0, unitPrice: Number(l.unitPrice) || 0 })) };
+  if (!sales.length) { settleDraft = { salesIds: [], lines: [] }; box.innerHTML = ''; return; }
+  const lines = [];
+  sales.forEach(s => {
+    const remaining = salesRemainingLines(s);
+    const base = remaining.length ? remaining : (s.lines && s.lines.length ? s.lines : [{ style: '', color: '', size: s.spec || '', qty: Number(s.qty) || 0, unitPrice: Number(s.unitPrice) || 0 }]);
+    base.forEach(l => {
+      const p = settleLineProduct(s, l);
+      lines.push({
+        saleId: s.id,
+        productId: s.productId || (p && p.id) || '',
+        productName: (p && p.name) || l.productName || s.productName || '',
+        style: l.style || '', color: l.color || '', size: l.size || '',
+        qty: Number(l.qty) || 0,
+        unitPrice: settlePriceFromProduct(p) || Number(l.unitPrice) || Number(s.unitPrice) || 0
+      });
+    });
+  });
+  settleDraft = { salesIds: sales.map(s => s.id), lines };
   renderSettleLines();
-  const hint = document.getElementById('st-remaining-info');
-  if (hint) hint.innerHTML = remaining.length
-    ? `<span class="remaining-badge">当前剩余：${remaining.map(l => `${l.size || l.color || '默认'} ${l.qty}件`).join('、')}未做结算材料</span>`
-    : '<span class="section-sub">该销售清单已全部生成材料</span>';
 }
 
-// 结算材料：销售清单单选弹窗（搜索 + 列表 + 取消/确定），取消不改动已载入明细
-let _stPickId = '';
+// 结算材料：销售清单多选弹窗（搜索 + 全选 + 取消/确定），取消不改动已载入明细
+let _stPickIds = new Set();
 function openSettleSalesPicker() {
   const sales = Store.getSales();
   if (!sales.length) { showToast('请先新增销售清单'); return; }
-  _stPickId = settleDraft.salesId || '';
+  _stPickIds = new Set(settleDraft.salesIds || []);
   showModal(`
-    <div class="modal-title">选择销售清单</div>
-    <div class="form-group"><input type="search" class="input" id="st_pick_kw" placeholder="搜索单号 / 产品 / 下单日期" oninput="renderSettleSalesPickList()" autocomplete="off"></div>
+    <div class="modal-title">选择销售清单（可多选）</div>
+    <div class="form-group">
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="search" class="input" id="st_pick_kw" placeholder="搜索单号 / 产品 / 下单日期" oninput="renderSettleSalesPickList()" autocomplete="off" style="flex:1;margin-bottom:0;">
+        <button type="button" class="btn btn-outline btn-sm" id="st_pick_all" onclick="toggleSettlePickAll()">全选</button>
+      </div>
+    </div>
     <div class="st-pick-list" id="st_pick_list"></div>
     <div class="modal-actions">
+      <span class="st-pick-count" id="st_pick_count">已选 0 份</span>
       <button class="btn btn-outline" onclick="closeSettleSalesPicker(false)">取消</button>
       <button class="btn btn-primary" onclick="closeSettleSalesPicker(true)">确定</button>
     </div>
@@ -10586,35 +10629,51 @@ function settlePickRowHtml(s) {
   const qty = rest.reduce((n, l) => n + (Number(l.qty) || 0), 0);
   const sub = [s.linkLabel || '', s.spec ? '规格：' + s.spec : '', s.orderDate ? '下单 ' + fmtDateFull(s.orderDate) : ''].filter(Boolean).join(' · ');
   const tag = rest.length ? '剩余 ' + qty + ' 件' : '已全部生成';
-  return `<div class="st-pick-row${_stPickId === s.id ? ' active' : ''}" data-id="${escAttr(s.id)}" role="button" tabindex="0" onclick="pickSettleSale('${escAttr(s.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pickSettleSale('${escAttr(s.id)}');}">
-    <span class="st-pick-radio"></span>
+  const on = _stPickIds.has(s.id);
+  return `<div class="st-pick-row${on ? ' active' : ''}" data-id="${escAttr(s.id)}" role="button" tabindex="0" onclick="toggleSettlePick('${escAttr(s.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleSettlePick('${escAttr(s.id)}');}">
+    <span class="st-pick-check"></span>
     <span class="st-pick-main"><span class="st-pick-name">${escHtml(settleSalesLabel(s))}</span><span class="st-pick-sub">${escHtml(sub)}</span></span>
     <span class="st-pick-tag">${escHtml(tag)}</span>
   </div>`;
 }
+function settleFilteredSales() {
+  const kw = (((document.getElementById('st_pick_kw') || {}).value || '').trim()).toLowerCase();
+  return Store.getSales().filter(s => [s.billNo, s.productName, s.batchName, s.spec, s.linkLabel, s.orderDate]
+    .filter(Boolean).join(' ').toLowerCase().indexOf(kw) >= 0);
+}
 function renderSettleSalesPickList() {
   const host = document.getElementById('st_pick_list');
   if (!host) return;
-  const kw = (((document.getElementById('st_pick_kw') || {}).value || '').trim()).toLowerCase();
-  const list = Store.getSales().filter(s => [s.billNo, s.productName, s.batchName, s.spec, s.linkLabel, s.orderDate]
-    .filter(Boolean).join(' ').toLowerCase().indexOf(kw) >= 0);
+  const list = settleFilteredSales();
   host.innerHTML = list.length ? list.map(settlePickRowHtml).join('') : '<div class="st-pick-empty">没有匹配的销售清单</div>';
+  const all = list.length > 0 && list.every(s => _stPickIds.has(s.id));
+  const btn = document.getElementById('st_pick_all');
+  if (btn) btn.textContent = all ? '取消全选' : '全选';
+  const cnt = document.getElementById('st_pick_count');
+  if (cnt) cnt.textContent = '已选 ' + _stPickIds.size + ' 份';
 }
-function pickSettleSale(id) {
-  _stPickId = id;
-  const host = document.getElementById('st_pick_list');
-  if (host) host.querySelectorAll('.st-pick-row').forEach(el => el.classList.toggle('active', el.getAttribute('data-id') === id));
+function toggleSettlePick(id) {
+  if (_stPickIds.has(id)) _stPickIds.delete(id); else _stPickIds.add(id);
+  renderSettleSalesPickList();
+}
+function toggleSettlePickAll() {
+  const list = settleFilteredSales();
+  const all = list.length > 0 && list.every(s => _stPickIds.has(s.id));
+  list.forEach(s => { if (all) _stPickIds.delete(s.id); else _stPickIds.add(s.id); });
+  renderSettleSalesPickList();
 }
 function closeSettleSalesPicker(commit) {
-  if (commit && _stPickId) loadSettleSales(_stPickId);
+  if (commit) loadSettleSales(Array.from(_stPickIds));
   closeModal();
 }
 
 function renderSettleLines() {
   const box = document.getElementById('st-lines');
   if (!box) return;
+  const merged = (settleDraft.salesIds || []).length > 1;
   const rows = settleDraft.lines.map((l, i) => `
     <tr>
+      ${merged ? `<td><input class="input" value="${escAttr(l.productName || '')}" oninput="settleDraft.lines[${i}].productName=this.value" placeholder="产品"></td>` : ''}
       <td><input class="input" value="${escAttr(l.style || '')}" oninput="settleDraft.lines[${i}].style=this.value" placeholder="可留空"></td>
       <td><input class="input" value="${escAttr(l.color)}" oninput="settleDraft.lines[${i}].color=this.value" placeholder="颜色"></td>
       <td><input class="input" value="${escAttr(l.size)}" oninput="settleDraft.lines[${i}].size=this.value" placeholder="尺码"></td>
@@ -10623,9 +10682,16 @@ function renderSettleLines() {
       <td class="bill-total">${money((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}</td>
       <td><button class="btn btn-text btn-sm" onclick="removeSettleLine(${i})">移除</button></td>
     </tr>`).join('');
+  const byId = new Map(Store.getSales().map(s => [s.id, s]));
+  const hints = (settleDraft.salesIds || []).map(id => byId.get(id)).filter(Boolean).map(s => {
+    const rest = salesRemainingLines(s);
+    return settleSalesLabel(s) + '：' + (rest.length
+      ? '剩余 ' + rest.map(l => `${l.size || l.color || '默认'} ${l.qty}件`).join('、')
+      : '已全部生成材料');
+  });
   box.innerHTML = `
-    <div id="st-remaining-info" style="margin-bottom:8px;"></div>
-    <div class="bill-scroll"><table class="bill-table st-table"><thead><tr><th>款式</th><th>颜色</th><th>尺码</th><th>本单数量</th><th>销售单价</th><th>金额</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div id="st-remaining-info" style="margin-bottom:8px;">${hints.length ? `<span class="remaining-badge">${escHtml(hints.join('；'))}</span>` : ''}</div>
+    <div class="bill-scroll"><table class="bill-table st-table"><thead><tr>${merged ? '<th>产品</th>' : ''}<th>款式</th><th>颜色</th><th>尺码</th><th>本单数量</th><th>单价（结算价）</th><th>金额</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="form-actions">
       <button class="btn btn-text btn-sm" onclick="addSettleLine()">＋ 添加一行</button>
       <span class="form-actions-spacer"></span>
@@ -10633,17 +10699,6 @@ function renderSettleLines() {
       <button class="btn btn-primary btn-sm" onclick="generateSettlement()">生成三份材料并导出</button>
     </div>`;
   renderSettleSummary();
-  loadSettleSalesReminder();
-}
-
-function loadSettleSalesReminder() {
-  const sale = Store.getSales().find(x => x.id === settleDraft.salesId);
-  const hint = document.getElementById('st-remaining-info');
-  if (!hint || !sale) return;
-  const remaining = salesRemainingLines(sale);
-  hint.innerHTML = remaining.length
-    ? `<span class="remaining-badge">剩余 ${remaining.map(l => `${l.size || l.color || '默认'}${l.qty}件`).join('、')}未做结算材料</span>`
-    : '<span class="section-sub">该销售清单已全部生成材料</span>';
 }
 function renderSettleSummary() {
   const el = document.getElementById('st-summary');
@@ -10652,37 +10707,62 @@ function renderSettleSummary() {
   const amt = settleDraft.lines.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0);
   el.textContent = `本单 ${qty} 件 · ${money(amt)}`;
 }
-function addSettleLine() { settleDraft.lines.push({ style: '', color: '', size: '', qty: 0, unitPrice: 0 }); renderSettleLines(); }
+function addSettleLine() {
+  const first = settleDraft.lines[0] || {};
+  settleDraft.lines.push({
+    saleId: first.saleId || (settleDraft.salesIds || [])[0] || '',
+    productId: first.productId || '', productName: first.productName || '',
+    style: '', color: '', size: '', qty: 0, unitPrice: Number(first.unitPrice) || 0
+  });
+  renderSettleLines();
+}
 function removeSettleLine(i) { settleDraft.lines.splice(i, 1); renderSettleLines(); }
 
 function generateSettlement() {
-  const sale = Store.getSales().find(x => x.id === settleDraft.salesId);
-  if (!sale) { showToast('请选择销售清单'); return; }
+  const byId = new Map(Store.getSales().map(s => [s.id, s]));
+  const selected = (settleDraft.salesIds || []).map(id => byId.get(id)).filter(Boolean);
+  if (!selected.length) { showToast('请选择销售清单'); return; }
   const used = settleDraft.lines.filter(l => (Number(l.qty) || 0) > 0).map(l => ({
-    style: l.style || '', color: l.color || '', size: l.size || '', qty: Number(l.qty) || 0, unitPrice: Number(l.unitPrice) || 0
+    saleId: l.saleId || selected[0].id,
+    productId: l.productId || '',
+    productName: l.productName || '',
+    style: l.style || '', color: l.color || '', size: l.size || '',
+    qty: Number(l.qty) || 0,
+    unitPrice: Number(l.unitPrice) || 0
   }));
   if (!used.length) { showToast('请填写本单数量'); return; }
   for (const l of used) {
+    const sale = byId.get(l.saleId);
+    if (!sale) { showToast('来源销售清单已不存在，请重新选择'); return; }
     const matched = (sale.lines || []).find(x => settledMatches(l, x));
     const cap = matched ? Number(matched.qty) || 0 : (sale.lines && sale.lines.length ? 0 : Number(sale.qty) || 0);
     const already = (sale.settledLines || []).filter(x => settledMatches(x, l)).reduce((n, x) => n + (Number(x.qty) || 0), 0);
-    if (l.qty + already > cap) { showToast(`${l.size || l.color || '默认'} 本单数量超过剩余可结算数量（剩 ${cap - already} 件）`); return; }
+    if (l.qty + already > cap) { showToast(`${l.productName || ''} ${l.size || l.color || '默认'} 本单数量超过剩余可结算数量（剩 ${cap - already} 件）`); return; }
   }
+  // 每行按来源清单回写已结算数量，多份清单合并为一份材料
   const arr = Store.getSales();
-  const target = arr.find(x => x.id === sale.id);
-  target.settledLines = (target.settledLines || []).concat(used);
+  used.forEach(l => {
+    const target = arr.find(x => x.id === l.saleId);
+    if (target) target.settledLines = (target.settledLines || []).concat([l]);
+  });
   Store.saveSales(arr);
+  const first = selected[0];
   const doc = {
-    id: uid(), salesId: sale.id, billNo: sale.billNo || '', productName: sale.productName || '', spec: sale.spec || '',
+    id: uid(),
+    salesId: first.id,
+    salesIds: selected.map(s => s.id),
+    billNo: selected.map(s => s.billNo).filter(Boolean).join('、') || first.billNo || '',
+    productName: selected.length === 1 ? (first.productName || first.batchName || '') : '合并清单（' + selected.length + ' 份）',
+    spec: selected.length === 1 ? (first.spec || '') : '',
     createdAt: new Date().toLocaleString('zh-CN'), lines: used
   };
   const docs = Store.getSettleDocs();
   docs.unshift(doc);
   Store.saveSettleDocs(docs);
   Object.keys(SETTLE_TEMPLATE_NAMES).forEach(k => exportSettlementDoc(doc.id, k));
-  settleDraft.salesId = ''; settleDraft.lines = [];
+  settleDraft = { salesIds: [], lines: [] };
   renderPage('settlement');
-  showToast('三份结算材料已生成并导出');
+  showToast('已合并 ' + selected.length + ' 份清单，三份结算材料已生成并导出');
 }
 
 const SETTLE_FIELD_ALIASES = {
@@ -10697,6 +10777,17 @@ function settleFieldOf(header) {
     if (SETTLE_FIELD_ALIASES[field].some(a => h === a || h.indexOf(a) >= 0)) return field;
   }
   return '';
+}
+// 结算单单价：新生成行取产品信息中的结算价格；老行缺失时按名称回查产品库
+function settleDocLinePrice(l, doc) {
+  const own = Number(l && l.unitPrice) || 0;
+  if (own > 0) return own;
+  const names = [l && l.productName, doc && doc.productName].filter(Boolean);
+  for (const n of names) {
+    const v = settlePriceFromProduct(poMatchProductName(n).product);
+    if (v > 0) return v;
+  }
+  return 0;
 }
 function settlementAoa(doc, type) {
   const rawTpl = Store.getSettleTemplates()[type];
@@ -10713,19 +10804,19 @@ function settlementAoa(doc, type) {
     if (h === '颜色') return l.color || '';
     if (h === '尺码') return l.size || '';
     if (h === '数量') return l.qty || 0;
-    if (h === '销售单价' || h === '单价') return l.unitPrice || 0;
-    if (h === '结算金额' || h === '金额') return +((Number(l.qty) || 0) * (Number(l.unitPrice) || 0)).toFixed(2);
+    if (h === '销售单价' || h === '单价') return settleDocLinePrice(l, doc);
+    if (h === '结算金额' || h === '金额') return +((Number(l.qty) || 0) * settleDocLinePrice(l, doc)).toFixed(2);
     if (h === '规格型号') return [l.style, l.color, l.size].filter(Boolean).join('/') || doc.spec || '';
     // 自定义模板使用了别名表头时，按字段语义填充
     const field = settleFieldOf(h);
     const combo = [l.style, l.color, l.size].filter(Boolean).join('/') || doc.spec || '';
-    if (field === 'productName') return doc.productName;
+    if (field === 'productName') return l.productName || doc.productName;
     if (field === 'style') return l.style || doc.spec || '';
     if (field === 'color') return l.color || '';
     if (field === 'size') return h === '规格型号' ? combo : (l.size || '');
     if (field === 'qty') return l.qty || 0;
-    if (field === 'unitPrice') return l.unitPrice || 0;
-    if (field === 'amount') return +((Number(l.qty) || 0) * (Number(l.unitPrice) || 0)).toFixed(2);
+    if (field === 'unitPrice') return settleDocLinePrice(l, doc);
+    if (field === 'amount') return +((Number(l.qty) || 0) * settleDocLinePrice(l, doc)).toFixed(2);
     if (field === 'unit') return '件';
     return map[h] !== undefined && map[h] !== null ? map[h] : '';
   }));
@@ -10745,24 +10836,27 @@ function deleteSettleDoc(id) {
   const docs = Store.getSettleDocs();
   const doc = docs.find(x => x.id === id);
   if (!doc) return;
-  // 回退该材料占用的结算数量
+  // 按每行来源清单回退已结算数量，兼容旧材料（仅 salesId、行上无 saleId）
   const sales = Store.getSales();
-  const sale = sales.find(x => x.id === doc.salesId);
-  if (sale && Array.isArray(sale.settledLines) && sale.settledLines.length) {
+  let changed = false;
+  (doc.lines || []).forEach(dl => {
+    const sid = dl.saleId || (Array.isArray(doc.salesIds) && doc.salesIds.length === 1 ? doc.salesIds[0] : doc.salesId);
+    const sale = sales.find(x => x.id === sid);
+    if (!sale || !Array.isArray(sale.settledLines) || !sale.settledLines.length) return;
+    let left = Number(dl.qty) || 0;
     const rest = [];
     sale.settledLines.forEach(sl => {
-      let left = Number(sl.qty) || 0;
-      (doc.lines || []).forEach(dl => {
-        if (left <= 0) return;
-        if (!settledMatches(dl, sl)) return;
-        const take = Math.min(left, Number(dl.qty) || 0);
+      if (left > 0 && settledMatches(dl, sl)) {
+        const q = Number(sl.qty) || 0;
+        const take = Math.min(left, q);
         left -= take;
-      });
-      if (left > 0) rest.push(Object.assign({}, sl, { qty: left }));
+        changed = true;
+        if (q - take > 0) rest.push(Object.assign({}, sl, { qty: q - take }));
+      } else rest.push(sl);
     });
     sale.settledLines = rest;
-    Store.saveSales(sales);
-  }
+  });
+  if (changed) Store.saveSales(sales);
   Store.saveSettleDocs(docs.filter(x => x.id !== id));
   renderPage('settlement');
   showToast('已删除该结算材料，剩余可结算数量已回退');
@@ -11018,6 +11112,17 @@ function applyBillSelEdit(page) {
   showToast('已更新 ' + n + ' 条记录的信息');
 }
 
+// 批量删除：直接删除已勾选记录（采购按明细、销售按清单），同步刷新统计与分组
+function deleteBillSel(page) {
+  const sel = billSel(page);
+  if (!sel.size) { showToast('请先勾选要删除的记录'); return; }
+  const n = sel.size;
+  saveBillList(page, billListOf(page).filter(r => !sel.has(r.id)));
+  sel.clear();
+  renderPage(page);
+  showToast('已删除 ' + n + ' 条记录');
+}
+
 // 采购按清单批次折叠；销售按每条销售清单折叠（一份采购清单对应一份销售清单，不按日期合并）
 const _billDateOpen = {};
 function billGroupsInner(page, list) {
@@ -11033,13 +11138,13 @@ function salesListName(r) {
 }
 function salesListGroupsInner(list) {
   list = list || Store.getSales();
-  if (!_billDateOpen.sales) _billDateOpen.sales = new Set(); // 存已手动收起的销售清单 id，默认全部展开
-  const collapsed = _billDateOpen.sales;
+  if (!_billDateOpen.sales) _billDateOpen.sales = new Set(); // 存已手动展开的销售清单 id，默认全部收起
+  const openSet = _billDateOpen.sales;
   const rows = list.slice().sort((a, b) =>
     (b.orderDate || '').localeCompare(a.orderDate || '') ||
     String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   return billBatchBar('sales') + rows.map(r => {
-    const open = !collapsed.has(r.id);
+    const open = openSet.has(r.id);
     const sel = billSel('sales').has(r.id);
     const detail = (r.lines || []).length;
     return `
@@ -11124,6 +11229,7 @@ function billBatchBar(page) {
     <button class="btn btn-outline btn-sm" onclick="applyBillSelStatus('${page}','payStatus','settled')">已结算</button>
     <button class="btn btn-outline btn-sm" onclick="applyBillSelStatus('${page}','payStatus','unsettled')">未结算</button>
     <button class="btn btn-primary btn-sm" onclick="openBillSelEdit('${page}')">✏️ 批量编辑信息</button>
+    <button class="btn btn-danger btn-sm" onclick="deleteBillSel('${page}')">🗑 批量删除</button>
     <button class="btn btn-text btn-sm" onclick="clearBillSel('${page}')">取消选择</button>
   </div>`;
 }

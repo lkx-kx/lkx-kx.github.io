@@ -3355,6 +3355,11 @@ body {
 .bill-stat .bs-val.accent { color: var(--accent-caramel); }
 .bill-stat .bs-sub { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: var(--text-sub); line-height: 1.5; }
 .bill-stat .bs-sub b { color: var(--text-main); font-weight: 600; }
+.unsettled-supplier-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.unsettled-supplier-table th, .unsettled-supplier-table td { padding: 8px 10px; border-bottom: 1px solid var(--border-soft); text-align: left; }
+.unsettled-supplier-table th { color: var(--text-sub); font-weight: 600; background: var(--cream-bg); }
+.unsettled-supplier-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.unsettled-supplier-table tr:last-child td { border-bottom: none; font-weight: 700; color: var(--accent-caramel); }
 .bill-scroll { overflow-x: auto; }
 .bill-table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 860px; }
 .bill-table th {
@@ -8206,6 +8211,7 @@ function setBillStatus(page, id, field, val, btn) {
   if (!it) return;
   it[field] = val;
   if (page === 'sales') Store.saveSales(arr); else Store.savePurchases(arr);
+  if (page === 'purchases' && field === 'payStatus') refreshPurchaseStats();
   // 只更新当前状态组，避免整页重绘造成闪烁
   const group = btn && btn.closest ? btn.closest('.se-status') : null;
   if (group) {
@@ -8322,6 +8328,45 @@ function purchaseSupplierTotalsHtml(list) {
     `<span>${escHtml(x.name)} <b>${money(x.amount)}</b></span>`).join('')}${rest.length
       ? `<span>其他 ${rest.length} 家 <b>${money(restAmount)}</b></span>` : ''}</div>`;
 }
+// 未结算金额：按供应商汇总所有 payStatus 非「已结算」的采购明细
+function purchaseUnsettledSupplierTotals(list) {
+  const map = new Map();
+  (list || []).forEach(r => {
+    if (r && r.payStatus === 'settled') return;
+    const name = (purchaseSupplier(r) || '').trim() || '未填供应商';
+    map.set(name, (map.get(name) || 0) + (Number(r && r.total) || 0));
+  });
+  return Array.from(map, ([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
+}
+function purchaseStatsHtml(list) {
+  const batches = purchaseBatchList(list);
+  const total = (list || []).reduce((s, r) => s + (Number(r.total) || 0), 0);
+  const unsettled = batches.filter(b => b.rows.some(r => r.payStatus !== 'settled')).length;
+  const unmade = batches.filter(b => b.rows.some(r => r.makeStatus !== 'made')).length;
+  return `<div class="bill-stats">
+    <div class="bill-stat"><div class="bs-label">采购清单 / 产品明细</div><div class="bs-val">${batches.length} / ${(list || []).length}</div></div>
+    <div class="bill-stat"><div class="bs-label">采购总金额</div><div class="bs-val accent">${money(total)}</div>${purchaseSupplierTotalsHtml(list)}</div>
+    <div class="bill-stat"><div class="bs-label">未结算清单</div><div class="bs-val">${unsettled}</div></div>
+    <div class="bill-stat"><div class="bs-label">未做单清单</div><div class="bs-val">${unmade}</div></div>
+  </div>`;
+}
+function purchaseUnsettledHtml(list) {
+  const rows = purchaseUnsettledSupplierTotals(list);
+  const total = rows.reduce((n, x) => n + x.amount, 0);
+  return `<div class="card" style="margin-bottom:16px;">
+    <div class="section-head"><div><div class="section-title">未结算金额统计</div><div class="section-sub">按供应商汇总未结算的采购明细 · 未结算金额总计 ${money(total)}</div></div></div>
+    ${rows.length ? `<div class="bill-scroll"><table class="unsettled-supplier-table"><thead><tr><th>供应商</th><th class="num">未结算金额</th></tr></thead><tbody>
+      ${rows.map(x => `<tr><td>${escHtml(x.name)}</td><td class="num">${money(x.amount)}</td></tr>`).join('')}
+      <tr><td>未结算金额总计</td><td class="num">${money(total)}</td></tr>
+    </tbody></table></div>` : '<div class="section-sub">所有采购明细均已结算。</div>'}
+  </div>`;
+}
+function refreshPurchaseStats() {
+  const host = document.getElementById('purchase-summary');
+  if (!host) return;
+  const list = Store.getPurchases();
+  host.innerHTML = purchaseStatsHtml(list) + purchaseUnsettledHtml(list);
+}
 function purchaseBatchList(arr) {
   const map = new Map();
   (arr || []).forEach(r => {
@@ -8353,9 +8398,6 @@ function purchaseBatchList(arr) {
 function renderPurchases(container) {
   const list = Store.getPurchases();
   const batches = purchaseBatchList(list);
-  const total = list.reduce((s, r) => s + (Number(r.total) || 0), 0);
-  const unsettled = batches.filter(b => b.rows.some(r => r.payStatus !== 'settled')).length;
-  const unmade = batches.filter(b => b.rows.some(r => r.makeStatus !== 'made')).length;
   container.innerHTML = `
     ${supplierOptionsHtml('partner_supplier_options')}
     <div class="page-header">
@@ -8364,12 +8406,7 @@ function renderPurchases(container) {
       <span class="ph-desc">一次录入或导入 = 一份清单 · 清单内可增减产品</span>
       <button class="search-trigger" style="margin-left:auto;" onclick="openCommandPalette()">🔍 搜索 <span class="kbd">⌘K</span></button>
     </div>
-    <div class="bill-stats">
-      <div class="bill-stat"><div class="bs-label">采购清单 / 产品明细</div><div class="bs-val">${batches.length} / ${list.length}</div></div>
-      <div class="bill-stat"><div class="bs-label">采购总金额</div><div class="bs-val accent">${money(total)}</div>${purchaseSupplierTotalsHtml(list)}</div>
-      <div class="bill-stat"><div class="bs-label">未结算清单</div><div class="bs-val">${unsettled}</div></div>
-      <div class="bill-stat"><div class="bs-label">未做单清单</div><div class="bs-val">${unmade}</div></div>
-    </div>
+    <div id="purchase-summary">${purchaseStatsHtml(list)}${purchaseUnsettledHtml(list)}</div>
     <div class="card">
       <div class="bill-toolbar">
         <button class="btn btn-primary" onclick="openPurchaseBatchModal()">➕ 新增采购清单</button>
@@ -11013,6 +11050,7 @@ function setPurchaseSupplier(id, value) {
   r.supplier = (value || '').trim();
   r.supplierCustom = !!r.supplier;   // 留空表示继续跟随产品库
   Store.savePurchases(arr);
+  refreshPurchaseStats();
   showToast('供应商已更新');
 }
 function billCell(page, key, r) {
@@ -11093,6 +11131,7 @@ function applyBillSelStatus(page, field, val) {
   arr.forEach(r => { if (sel.has(r.id)) { r[field] = val; n++; } });
   saveBillList(page, arr);
   refreshBillGroups(page);
+  if (page === 'purchases' && field === 'payStatus') refreshPurchaseStats();
   const label = field === 'payStatus' ? (val === 'settled' ? '已结算' : '未结算') : (val === 'made' ? '已做单' : '未做单');
   showToast('已把 ' + n + ' 条记录设为「' + label + '」');
 }

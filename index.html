@@ -3453,6 +3453,21 @@ body {
 }
 .modal-title { position: sticky; top: -28px; z-index: 2; padding: 0 0 10px; background: var(--cream-card); }
 .modal-actions { position: sticky; bottom: -28px; z-index: 2; padding: 12px 0 0; background: var(--cream-card); }
+/* 结算材料：销售清单单选弹窗 */
+.st-pick-list { max-height: 46vh; overflow-y: auto; border: 1px solid var(--border-soft); border-radius: 8px; }
+.st-pick-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; border-bottom: 1px solid var(--border-soft); }
+.st-pick-row:last-child { border-bottom: 0; }
+.st-pick-row:hover { background: var(--cream-bg); }
+.st-pick-row.active { background: rgba(247,114,52,.07); box-shadow: inset 3px 0 0 var(--accent-caramel); }
+.st-pick-radio { width: 15px; height: 15px; border: 1px solid var(--border-soft); border-radius: 50%; flex-shrink: 0; }
+.st-pick-row.active .st-pick-radio { border: 4px solid var(--accent-caramel); background: var(--cream-card); }
+.st-pick-main { flex: 1; min-width: 0; }
+.st-pick-name { display: block; font-size: 13px; font-weight: 600; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-pick-sub { display: block; font-size: 11px; color: var(--text-light); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-pick-tag { font-size: 10.5px; color: var(--text-sub); background: var(--cream-bg); border-radius: 8px; padding: 2px 7px; white-space: nowrap; }
+.st-pick-row.active .st-pick-tag { color: var(--accent-caramel); background: rgba(247,114,52,.08); }
+.st-pick-empty { padding: 28px 12px; text-align: center; color: var(--text-light); font-size: 12px; }
+@media (max-width: 700px) { .st-pick-list { max-height: 52vh; } .st-pick-row { padding: 9px 10px; } }
 .sample-link { color: var(--accent-caramel); cursor: pointer; font-weight: 600; }
 .sample-link:hover { text-decoration: underline; }
 /* 采购清单批次：多选产品 / 批次操作按钮 */
@@ -3750,7 +3765,7 @@ const PRODUCT_FIELDS_DEFAULT = [
   { key: 'material',  label: '材质',     builtin: true },
   { key: 'costPrice', label: '成本单价', builtin: true },
   { key: 'salePrice', label: '销售单价', builtin: true },
-  { key: 'tnPrice',   label: '铜牛结算价格', builtin: true }
+  { key: 'tnPrice',   label: '结算价格',     builtin: true }
 ];
 
 // 数据处理中心固定模板（采购订单导入字段 / 结算材料三类导出表头）
@@ -4035,13 +4050,15 @@ const Store = {
     let fields;
     try { fields = raw ? JSON.parse(raw) : PRODUCT_FIELDS_DEFAULT.map(f => ({ ...f })); }
     catch (e) { fields = PRODUCT_FIELDS_DEFAULT.map(f => ({ ...f })); }
-    // 老数据一次性补上内置的「铜牛结算价格」，保留用户原有字段顺序与自定义字段
+    // 老数据一次性补上内置的「结算价格」，保留用户原有字段顺序与自定义字段
     if (!fields.some(f => f.key === 'tnPrice')) {
       const def = PRODUCT_FIELDS_DEFAULT.find(f => f.key === 'tnPrice');
       const at = fields.findIndex(f => f.key === 'salePrice');
       fields.splice(at >= 0 ? at + 1 : fields.length, 0, { ...def });
       try { localStorage.setItem('lxk_product_fields', JSON.stringify(fields)); } catch (e) {}
     }
+    // 展示名统一为「结算价格」，数据键 tnPrice 保持不变（兼容已保存的旧字段配置）
+    fields.forEach(f => { if (f.key === 'tnPrice') f.label = '结算价格'; });
     return fields;
   },
   saveProductFields(arr) { safeSetItem('lxk_product_fields', JSON.stringify(arr)); },
@@ -7341,7 +7358,7 @@ function renderProductList() {
       ((fv.buyer || '').trim() && '采购商：' + fv.buyer.trim()),
       ((fv.costPrice || '').trim() && '成本 ¥' + fv.costPrice.trim()),
       ((fv.salePrice || '').trim() && '售价 ¥' + fv.salePrice.trim()),
-      ((fv.tnPrice || '').trim() && '铜牛结算价 ¥' + fv.tnPrice.trim()),
+      ((fv.tnPrice || '').trim() && '结算价 ¥' + fv.tnPrice.trim()),
       ((fv.material || '').trim() && '面料：' + fv.material.trim())
     ].filter(Boolean).join(' · ');
     const tags = Array.isArray(first.tags) ? first.tags : String(fv.tags || '').split(/[,，]/).map(s => s.trim()).filter(Boolean);
@@ -7423,7 +7440,7 @@ function showProductDetail(name) {
     ${imgs.length ? `<div class="pd-imgs">${imgs.map(src => `<img src="${src}" alt="" onload="fixThumbBg(this)" onclick="viewImage(this.src)">`).join('')}</div>` : ''}
     <div class="pd-meta">
       <span class="pd-chip">${list.length} 条 SKU</span>
-      ${(fv.costPrice || fv.salePrice || fv.tnPrice) ? `<span class="pd-chip">成本 ¥${escHtml(fv.costPrice || '—')}</span><span class="pd-chip">售价 ¥${escHtml(fv.salePrice || '—')}</span>${fv.tnPrice ? `<span class="pd-chip">铜牛结算价 ¥${escHtml(fv.tnPrice)}</span>` : ''}` : ''}
+      ${(fv.costPrice || fv.salePrice || fv.tnPrice) ? `<span class="pd-chip">成本 ¥${escHtml(fv.costPrice || '—')}</span><span class="pd-chip">售价 ¥${escHtml(fv.salePrice || '—')}</span>${fv.tnPrice ? `<span class="pd-chip">结算价 ¥${escHtml(fv.tnPrice)}</span>` : ''}` : ''}
       ${tags.map(t => `<span class="tag-chip">${escHtml(t)}</span>`).join('')}
     </div>
     ${infoRows ? `<div class="pd-info">${infoRows}</div>` : ''}
@@ -7878,7 +7895,7 @@ function openProductModal(id) {
           <input type="number" class="input" id="pf_salePrice" value="${escAttr(prodDraft.values.salePrice || '')}" placeholder="如：99">
         </div>
         <div class="form-group">
-          <label>铜牛结算价格</label>
+          <label>结算价格</label>
           <input type="number" class="input" id="pf_tnPrice" value="${escAttr(prodDraft.values.tnPrice || '')}" placeholder="采购订单销售单价自动取此价">
         </div>
         <div class="form-group wide">
@@ -9891,7 +9908,7 @@ function poMatchProductName(rawName) {
   return { name, product: null };
 }
 
-// 采购订单的销售单价优先取产品库「铜牛结算价格」
+// 采购订单的销售单价优先取产品库「结算价格」
 function poTongniuPrice(product) {
   const v = Number((product && product.values && product.values.tnPrice) || 0);
   return v > 0 ? v : 0;
@@ -10485,10 +10502,15 @@ function deletePoBatch(id) {
 /* ---- 结算材料 ---- */
 let settleDraft = { salesId: '', lines: [] };
 
+function settleSalesLabel(s) {
+  if (!s) return '';
+  return [s.billNo || '', s.productName || s.batchName || '未命名清单', s.orderDate ? fmtDateFull(s.orderDate) : ''].filter(Boolean).join(' · ');
+}
+
 function renderSettlement(container) {
   const sales = Store.getSales();
   const docs = Store.getSettleDocs();
-  const opts = sales.map(s => `<option value="${s.id}">${escHtml(s.billNo || s.productName || '未命名')} · ${escHtml(s.productName || '')}</option>`).join('');
+  const current = sales.find(s => s.id === settleDraft.salesId);
   container.innerHTML = `
     <div class="page-header">
       <span class="ph-icon">${DOG_ICONS['settlement']}</span>
@@ -10501,7 +10523,10 @@ function renderSettlement(container) {
         <button class="btn btn-text btn-sm" onclick="openSettleTemplatesModal()">模板设置</button>
       </div>
       ${sales.length ? `
-        <div class="form-group"><select class="input" id="st-sales" onchange="loadSettleSales()"><option value="">请选择销售清单…</option>${opts}</select></div>
+        <button type="button" class="input sa-picker-trigger" onclick="openSettleSalesPicker()">
+          <span class="sa-picker-summary ${current ? '' : 'placeholder'}" id="st-sales-summary">${current ? escHtml(settleSalesLabel(current)) : '点击选择销售清单'}</span>
+          <span class="sa-picker-arrow">▸</span>
+        </button>
         <div id="st-lines"></div>
       ` : emptyState('🧾', '还没有销售清单', '请先在「工作台 › 销售清单」录入销售数据，再来生成结算材料。')}
     </div>
@@ -10515,26 +10540,74 @@ function renderSettlement(container) {
       </tbody></table></div>` : emptyState('📑', '还没有生成材料', '选择一条销售清单，设置本单数量后即可导出三份结算材料。')}
     </div>
   `;
-  if (settleDraft.salesId) {
-    const sel = document.getElementById('st-sales');
-    if (sel) { sel.value = settleDraft.salesId; loadSettleSales(); }
-  }
+  if (settleDraft.salesId) loadSettleSales(settleDraft.salesId);
 }
 
-function loadSettleSales() {
-  const id = document.getElementById('st-sales').value;
-  const sale = Store.getSales().find(x => x.id === id);
+function loadSettleSales(id) {
+  if (typeof id === 'string') settleDraft.salesId = id;
+  const sale = Store.getSales().find(x => x.id === settleDraft.salesId);
+  const summary = document.getElementById('st-sales-summary');
+  if (summary) {
+    summary.textContent = sale ? settleSalesLabel(sale) : '点击选择销售清单';
+    summary.className = 'sa-picker-summary' + (sale ? '' : ' placeholder');
+  }
   const box = document.getElementById('st-lines');
   if (!box) return;
   if (!sale) { settleDraft = { salesId: '', lines: [] }; box.innerHTML = ''; return; }
   const remaining = salesRemainingLines(sale);
   const base = remaining.length ? remaining : (sale.lines && sale.lines.length ? sale.lines : [{ color: '', size: sale.spec || '', qty: Number(sale.qty) || 0, unitPrice: Number(sale.unitPrice) || 0 }]);
-  settleDraft = { salesId: id, lines: base.map(l => ({ style: l.style || '', color: l.color || '', size: l.size || '', qty: Number(l.qty) || 0, unitPrice: Number(l.unitPrice) || 0 })) };
+  settleDraft = { salesId: sale.id, lines: base.map(l => ({ style: l.style || '', color: l.color || '', size: l.size || '', qty: Number(l.qty) || 0, unitPrice: Number(l.unitPrice) || 0 })) };
   renderSettleLines();
   const hint = document.getElementById('st-remaining-info');
   if (hint) hint.innerHTML = remaining.length
     ? `<span class="remaining-badge">当前剩余：${remaining.map(l => `${l.size || l.color || '默认'} ${l.qty}件`).join('、')}未做结算材料</span>`
     : '<span class="section-sub">该销售清单已全部生成材料</span>';
+}
+
+// 结算材料：销售清单单选弹窗（搜索 + 列表 + 取消/确定），取消不改动已载入明细
+let _stPickId = '';
+function openSettleSalesPicker() {
+  const sales = Store.getSales();
+  if (!sales.length) { showToast('请先新增销售清单'); return; }
+  _stPickId = settleDraft.salesId || '';
+  showModal(`
+    <div class="modal-title">选择销售清单</div>
+    <div class="form-group"><input type="search" class="input" id="st_pick_kw" placeholder="搜索单号 / 产品 / 下单日期" oninput="renderSettleSalesPickList()" autocomplete="off"></div>
+    <div class="st-pick-list" id="st_pick_list"></div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeSettleSalesPicker(false)">取消</button>
+      <button class="btn btn-primary" onclick="closeSettleSalesPicker(true)">确定</button>
+    </div>
+  `);
+  renderSettleSalesPickList();
+}
+function settlePickRowHtml(s) {
+  const rest = salesRemainingLines(s);
+  const qty = rest.reduce((n, l) => n + (Number(l.qty) || 0), 0);
+  const sub = [s.linkLabel || '', s.spec ? '规格：' + s.spec : '', s.orderDate ? '下单 ' + fmtDateFull(s.orderDate) : ''].filter(Boolean).join(' · ');
+  const tag = rest.length ? '剩余 ' + qty + ' 件' : '已全部生成';
+  return `<div class="st-pick-row${_stPickId === s.id ? ' active' : ''}" data-id="${escAttr(s.id)}" role="button" tabindex="0" onclick="pickSettleSale('${escAttr(s.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pickSettleSale('${escAttr(s.id)}');}">
+    <span class="st-pick-radio"></span>
+    <span class="st-pick-main"><span class="st-pick-name">${escHtml(settleSalesLabel(s))}</span><span class="st-pick-sub">${escHtml(sub)}</span></span>
+    <span class="st-pick-tag">${escHtml(tag)}</span>
+  </div>`;
+}
+function renderSettleSalesPickList() {
+  const host = document.getElementById('st_pick_list');
+  if (!host) return;
+  const kw = (((document.getElementById('st_pick_kw') || {}).value || '').trim()).toLowerCase();
+  const list = Store.getSales().filter(s => [s.billNo, s.productName, s.batchName, s.spec, s.linkLabel, s.orderDate]
+    .filter(Boolean).join(' ').toLowerCase().indexOf(kw) >= 0);
+  host.innerHTML = list.length ? list.map(settlePickRowHtml).join('') : '<div class="st-pick-empty">没有匹配的销售清单</div>';
+}
+function pickSettleSale(id) {
+  _stPickId = id;
+  const host = document.getElementById('st_pick_list');
+  if (host) host.querySelectorAll('.st-pick-row').forEach(el => el.classList.toggle('active', el.getAttribute('data-id') === id));
+}
+function closeSettleSalesPicker(commit) {
+  if (commit && _stPickId) loadSettleSales(_stPickId);
+  closeModal();
 }
 
 function renderSettleLines() {

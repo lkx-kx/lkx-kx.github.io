@@ -8417,6 +8417,13 @@ function renderPurchases(container) {
 function purchaseBatchGroups(batches) {
   return `<div class="bill-date-groups" id="bill-date-groups-purchases">${purchaseBatchGroupsInner(batches)}</div>`;
 }
+// 清单产品总数量：明细 qty 汇总；销售无明细时回退到记录总数量
+function billRowsQty(rows) {
+  return (rows || []).reduce((n, r) => n + (Number(r.qty) || 0), 0);
+}
+function saleTotalQty(r) {
+  return (r.lines && r.lines.length) ? billRowsQty(r.lines) : (Number(r.qty) || 0);
+}
 function purchaseBatchGroupsInner(batches) {
   batches = batches || purchaseBatchList(Store.getPurchases());
   const sel = billSel('purchases');
@@ -8430,7 +8437,7 @@ function purchaseBatchGroupsInner(batches) {
            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPurchaseBatchDetail('${escAttr(b.id)}');}">
         ${mode ? `<label class="bill-card-check" onclick="event.stopPropagation()" title="选中整份清单"><input type="checkbox" ${groupOn ? 'checked' : ''} onchange="toggleBillSelGroup('purchases','${escAttr(b.id)}',this.checked)"></label>` : ''}
         <div class="bill-card-name">${escHtml(b.name)}</div>
-        <div class="bill-card-meta">${b.rows.length} 个产品 · ${b.orderDate ? '下单 ' + escHtml(fmtDateFull(b.orderDate)) : '未填下单日期'}</div>
+        <div class="bill-card-meta">共 ${billRowsQty(b.rows)} 件 · ${b.rows.length} 个产品${b.orderDate ? ' · 下单 ' + escHtml(fmtDateFull(b.orderDate)) : ''}</div>
         <div class="bill-card-amount">${money(b.total)}</div>
         <div class="bill-card-status" onclick="event.stopPropagation()">${batchStatusTags(b.id, first)}</div>
         <button class="btn btn-text btn-sm bill-card-del" title="删除清单" onclick="event.stopPropagation();deletePurchaseBatch('${escAttr(b.id)}')">🗑</button>
@@ -8852,10 +8859,13 @@ function openPurchaseBatchDetail(batchId) {
   if (!rows.length) { closeModal(); showToast('该清单已不存在'); return; }
   const first = rows[0] || {};
   const total = rows.reduce((n, r) => n + (Number(r.total) || 0), 0);
+  const qtyCell = r => (r.lines && r.lines.length)
+    ? `<span class="bill-qty-lines">${r.lines.map(l => `${escHtml([l.style, l.color, l.size].filter(Boolean).join('/') || '默认')} ×${escHtml(l.qty || 0)}`).join('<br>')}</span>`
+    : escHtml(r.qty || 0);
   const lines = rows.map(r => `<tr>
     <td>${escHtml(r.productName || '—')}</td>
     <td>${escHtml([r.style, r.color, r.size].filter(Boolean).join('/') || r.spec || '')}</td>
-    <td>${escHtml(r.qty || 0)}</td>
+    <td>${qtyCell(r)}</td>
     <td>${money(r.unitPrice)}</td>
     <td class="bill-total">${money(r.total)}</td>
     <td>${escHtml(purchaseSupplier(r) || '—')}</td>
@@ -8870,7 +8880,7 @@ function openPurchaseBatchDetail(batchId) {
       <span>清单名称 <b>${escHtml(first.batchName || '—')}</b></span>
       <span>单据编号 <b>${escHtml(first.billNo || '—')}</b></span>
       <span>下单日期 <b>${escHtml(first.orderDate ? fmtDateFull(first.orderDate) : '—')}</b></span>
-      <span>产品数量 <b>${rows.length}</b></span>
+      <span>产品数量 <b>${rows.length} 个 · 共 ${billRowsQty(rows)} 件</b></span>
       <span>金额 <b>${money(total)}</b></span>
       ${first.note ? `<span>备注 <b>${escHtml(first.note)}</b></span>` : ''}
     </div>
@@ -9617,7 +9627,7 @@ function openSalesDetail(id) {
       <span>关联来源 <b>${escHtml(r.linkLabel || '—')}</b></span>
       <span>单据编号 <b>${escHtml(r.billNo || '—')}</b></span>
       <span>下单日期 <b>${escHtml(r.orderDate ? fmtDateFull(r.orderDate) : '—')}</b></span>
-      <span>产品数量 <b>${lines.length}</b></span>
+      <span>产品数量 <b>${lines.length} 个 · 共 ${billRowsQty(lines)} 件</b></span>
       <span>金额 <b>${money(r.total)}</b></span>
       ${r.note ? `<span>备注 <b>${escHtml(r.note)}</b></span>` : ''}
     </div>
@@ -11320,13 +11330,14 @@ function salesListGroupsInner(list) {
     String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   return billBatchBar('sales') + `<div class="bill-card-grid">${rows.map(r => {
     const count = (r.lines && r.lines.length) || 1;
+    const qty = saleTotalQty(r);
     return `
       <div class="bill-card ${mode ? 'select-mode' : ''}" role="button" tabindex="0" title="点击查看清单详情"
            onclick="openSalesDetail('${escAttr(r.id)}')"
            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openSalesDetail('${escAttr(r.id)}');}">
         ${mode ? `<label class="bill-card-check" onclick="event.stopPropagation()" title="选中该销售清单"><input type="checkbox" ${sel.has(r.id) ? 'checked' : ''} onchange="toggleBillSel('sales','${escAttr(r.id)}',this.checked)"></label>` : ''}
         <div class="bill-card-name">${escHtml(salesListName(r))}</div>
-        <div class="bill-card-meta">${count} 个产品 · ${r.orderDate ? '下单 ' + escHtml(fmtDateFull(r.orderDate)) : '未填下单日期'}</div>
+        <div class="bill-card-meta">共 ${qty} 件 · ${count} 个产品${r.orderDate ? ' · 下单 ' + escHtml(fmtDateFull(r.orderDate)) : ''}</div>
         <div class="bill-card-amount">${money(r.total)}</div>
         <div class="bill-card-status" onclick="event.stopPropagation()">${statusTags(r, 'sales')}</div>
         <button class="btn btn-text btn-sm bill-card-del" title="删除清单" onclick="event.stopPropagation();deleteSale('${escAttr(r.id)}')">🗑</button>

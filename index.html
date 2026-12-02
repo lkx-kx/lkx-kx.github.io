@@ -3495,6 +3495,17 @@ body {
 .pb-multiselect { width: 100%; min-height: 118px; padding: 6px 8px !important; line-height: 1.6; }
 .pb-multiselect option { padding: 4px 6px; border-radius: 4px; }
 .pb-multiselect option:checked { background: var(--accent-caramel) !important; color: #fff !important; }
+/* 采购清单：按产品名称选择 */
+.pb-product-list { max-height: 34vh; overflow-y: auto; border: 1px solid var(--border-soft); border-radius: 8px; }
+.pb-prod-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; border-bottom: 1px solid var(--border-soft); }
+.pb-prod-row:last-child { border-bottom: 0; }
+.pb-prod-row:hover { background: var(--cream-bg); }
+.pb-prod-row.added { background: rgba(247,114,52,.05); }
+.pb-prod-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-prod-sub { font-size: 11px; color: var(--text-light); white-space: nowrap; }
+.pb-prod-tag { font-size: 10.5px; color: var(--text-sub); background: var(--cream-bg); border-radius: 8px; padding: 2px 7px; white-space: nowrap; }
+.pb-prod-row.added .pb-prod-tag { color: var(--accent-green); background: rgba(63,138,98,.08); }
+@media (max-width: 700px) { .pb-product-list { max-height: 40vh; } .pb-prod-sub { display: none; } }
 .bill-batch-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .bill-batch-tools .btn { white-space: nowrap; }
 @media (max-width: 700px) {
@@ -8560,7 +8571,7 @@ function pbModalHtml(title) {
   return `
     ${supplierOptionsHtml('pb_supplier_options')}
     <div class="modal-title">${escHtml(title || '➕ 新增采购清单')}</div>
-    <div class="field-hint" style="margin-bottom:12px;">一次录入或导入生成一份采购清单；保存后仍可继续往清单里增减产品。按住 Ctrl / ⌘ 可多选产品。</div>
+    <div class="field-hint" style="margin-bottom:12px;">一次录入或导入生成一份采购清单；保存后仍可继续往清单里增减产品。按产品名称选择，选中后填写该产品尺码与数量。</div>
     <div class="pb-section">清单信息</div>
     <div class="calc-line">
       <label>清单名称</label><input class="input" id="pb_name" value="${escAttr(c.batchName)}" placeholder="如：11月采购">
@@ -8575,14 +8586,13 @@ function pbModalHtml(title) {
       ${statusOpts('pay', c.payStatus, 'unsettled', 'settled', '已结算', '未结算')}
       ${statusOpts('make', c.makeStatus, 'unmade', 'made', '已做单', '未做单')}
     </div>
-    <div class="pb-section">添加产品</div>
+    <div class="pb-section">添加产品（按产品名称选择）</div>
     <div class="ps-box">
-      <input type="search" class="input" id="pb_kw" value="${escAttr(pbDraft.kw || '')}" placeholder="输入产品名 / 款式 / 颜色 / 尺码 模糊查找" oninput="renderPbSearchOptions(this.value)" autocomplete="off">
+      <input type="search" class="input" id="pb_kw" value="${escAttr(pbDraft.kw || '')}" placeholder="输入产品名称查找" oninput="renderPbProductList(this.value)" autocomplete="off">
       <div class="ps-hint" id="pb_count"></div>
     </div>
-    <select class="input pb-multiselect" id="pb_products" multiple size="6"></select>
+    <div class="pb-product-list" id="pb_products"></div>
     <div class="form-actions">
-      <button type="button" class="btn btn-primary btn-sm" onclick="pbAddSelected()">＋ 添加选中产品</button>
       <button type="button" class="btn btn-outline btn-sm" onclick="pbPickFiles()">📥 导入订单附件明细表</button>
       <span class="form-actions-spacer"></span>
       <span class="field-hint" id="pb_import_hint">支持 .xlsx / .xls，可多选或多次导入</span>
@@ -8600,7 +8610,7 @@ function openPurchaseBatchModal() {
   if (!products.length) { noProductModal('products'); return; }
   pbDraft = { mode: 'create', items: [], common: pbCommonFields(), kw: '' };
   showModal(pbModalHtml());
-  renderPbSearchOptions('');
+  renderPbProductList('');
   renderPbItems();
 }
 function pbReadCommon() {
@@ -8618,33 +8628,89 @@ function pbReadCommon() {
     note: val('note')
   };
 }
-function renderPbSearchOptions(kw) {
-  const sel = document.getElementById('pb_products');
-  if (!sel) return;
-  const chosen = Array.from(sel.selectedOptions || []).map(o => o.value);
+// 按产品名称去重展示（同名 SKU 视为同一产品），点击后弹出该产品的尺码与数量填写界面
+function renderPbProductList(kw) {
+  const host = document.getElementById('pb_products');
+  if (!host || !pbDraft) return;
   pbDraft.kw = kw || '';
   const list = searchProducts(kw);
-  sel.innerHTML = list.map(p =>
-    `<option value="${p.id}" ${chosen.indexOf(p.id) >= 0 ? 'selected' : ''}>${escHtml(productLabel(p))}</option>`).join('');
-  const cnt = document.getElementById('pb_count');
-  if (cnt) cnt.textContent = (kw || '').trim() ? `匹配到 ${list.length} 个产品` : `共 ${list.length} 个产品`;
-}
-function pbAddSelected() {
-  pbReadCommon();
-  const sel = document.getElementById('pb_products');
-  const ids = sel ? Array.from(sel.selectedOptions || []).map(o => o.value) : [];
-  if (!ids.length) { showToast('请先选择产品（可按住 Ctrl / ⌘ 多选）'); return; }
-  const products = Store.getProducts();
-  let n = 0, dup = 0;
-  ids.forEach(id => {
-    const p = products.find(x => x.id === id);
-    if (!p) return;
-    if (pbDraft.items.some(it => it.productId === id)) { dup++; return; }
-    pbDraft.items.push(pbRecordFromProduct(p, pbDraft.common));
-    n++;
+  const byName = new Map();
+  list.forEach(p => {
+    const name = (p.name || '未命名产品').trim();
+    if (!byName.has(name)) byName.set(name, []);
+    byName.get(name).push(p);
   });
-  renderPbItems();
-  showToast(n ? '已添加 ' + n + ' 个产品到清单' + (dup ? '（' + dup + ' 个重复已跳过）' : '') : '选中的产品已在清单中');
+  host.innerHTML = byName.size ? Array.from(byName, ([name, ps]) => {
+    const sizeCount = productSkuSizes(ps).length;
+    const added = pbDraft.items.some(it => it.productName === name);
+    return `<div class="pb-prod-row${added ? ' added' : ''}" role="button" tabindex="0"
+      data-name="${escAttr(name)}" title="点击填写该产品尺码与数量"
+      onclick="pbPickProduct(this.getAttribute('data-name'))"
+      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pbPickProduct(this.getAttribute('data-name'));}">
+      <span class="pb-prod-name">${escHtml(name)}</span>
+      <span class="pb-prod-sub">${sizeCount ? sizeCount + ' 个尺码' : '无尺码'}</span>
+      <span class="pb-prod-tag">${added ? '已添加 · 点此改数量' : '＋ 选择'}</span>
+    </div>`;
+  }).join('') : '<div class="st-pick-empty">没有匹配的产品名称</div>';
+  const cnt = document.getElementById('pb_count');
+  if (cnt) cnt.textContent = (kw || '').trim()
+    ? `匹配到 ${byName.size} 个产品名称` : `共 ${byName.size} 个产品名称`;
+}
+// 同名产品（多条 SKU 记录）的款式/颜色/尺码集合，按 款式/颜色/尺码 去重
+function productSkuSizes(list) {
+  const seen = new Map();
+  (list || []).forEach(p => {
+    productLineSeeds(p, 0).forEach(l => {
+      const key = [l.style, l.color, l.size].join('\u0001');
+      if (!seen.has(key)) seen.set(key, l);
+    });
+  });
+  return Array.from(seen.values());
+}
+// 点击产品名称：弹出该产品的尺码与数量填写界面
+let pbPickIdx = -1, pbPickName = '';
+function pbPickProduct(name) {
+  pbReadCommon();
+  const products = Store.getProducts().filter(p => (p.name || '未命名产品').trim() === name);
+  if (!products.length) { showToast('产品不存在'); return; }
+  pbPickName = name;
+  pbPickIdx = pbDraft.items.findIndex(it => it.productName === name);
+  const existing = pbPickIdx >= 0 ? pbDraft.items[pbPickIdx] : null;
+  const price = Number((products[0].values || {}).costPrice) || 0;
+  const seeds = existing && existing.lines && existing.lines.length
+    ? linesFromRecord(existing, price)
+    : productSkuSizes(products).map(l => Object.assign({}, l, { qty: 0, unitPrice: price }));
+  if (!seeds.length) seeds.push({ style: '', color: '', size: productSpec(products[0]) || '', qty: 0, unitPrice: price });
+  showModal(`
+    <div class="modal-title">📏 ${escHtml(name)} · 尺码与数量</div>
+    <div class="field-hint" style="margin-bottom:10px;">已带出产品库中的款式 / 颜色 / 尺码，填写本次采购数量；数量为 0 的明细不会加入清单。</div>
+    <div id="pbp-line-editor"></div><textarea id="pbp_lines" style="display:none;"></textarea>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="pbBackToList()">返回清单</button>
+      <button class="btn btn-primary" onclick="pbConfirmProductLines()">${existing ? '保存修改' : '加入清单'}</button>
+    </div>`);
+  openBillLineEditor('pbp', seeds);
+}
+function pbConfirmProductLines() {
+  syncBillLines('pbp');
+  const lines = billParsedLines('pbp', '', 0, 0);
+  if (!lines.length) { showToast('请至少填写一条数量大于 0 的尺码明细'); return; }
+  const name = pbPickName;
+  const products = Store.getProducts().filter(p => (p.name || '未命名产品').trim() === name);
+  const price = Number(((products[0] || {}).values || {}).costPrice) || 0;
+  const spec = Array.from(new Set(lines.map(l => [l.style, l.color, l.size].filter(Boolean).join('/')).filter(Boolean))).join('、');
+  const rec = Object.assign(pbRecordFromProduct(products[0] || { name }, pbDraft.common), {
+    productName: name,
+    spec,
+    lines,
+    qty: lines.reduce((n, l) => n + (Number(l.qty) || 0), 0),
+    unitPrice: lines[0].unitPrice || price,
+    total: +lines.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0).toFixed(2)
+  });
+  if (pbPickIdx >= 0) rec.id = pbDraft.items[pbPickIdx].id;
+  if (pbPickIdx >= 0) pbDraft.items[pbPickIdx] = rec; else pbDraft.items.push(rec);
+  pbBackToList();
+  showToast(pbPickIdx >= 0 ? '尺码数量已更新' : '已加入清单，可继续选择其他产品');
 }
 function renderPbItems() {
   const box = document.getElementById('pb_items');
@@ -8711,7 +8777,7 @@ function pbSaveLines() {
 }
 function pbBackToList() {
   showModal(pbModalHtml(pbDraft.mode === 'append' ? '✏️ 追加产品到清单' : '➕ 新增采购清单'));
-  renderPbSearchOptions(pbDraft.kw || '');
+  renderPbProductList(pbDraft.kw || '');
   renderPbItems();
 }
 // 移动端安全：file input 必须先挂到 DOM 再 click（iOS Safari 会静默忽略游离节点）
@@ -8850,7 +8916,7 @@ function openPurchaseAddProducts(batchId) {
   };
   pbDraft = { mode: 'append', batchId, items: [], common: pbCommonFields(seed), batchCreatedAt: first.batchCreatedAt || '', kw: '' };
   showModal(pbModalHtml('✏️ 追加产品到清单 · ' + (first.batchName || '')));
-  renderPbSearchOptions('');
+  renderPbProductList('');
   renderPbItems();
 }
 // 点击采购清单小卡片：整份清单详情（编辑清单与追加产品在此操作）
@@ -12705,7 +12771,7 @@ function showModal(html) {
   const box = document.getElementById('modal-content');
   box.innerHTML = html;
   // 信息录入类弹窗自动加宽；简单确认类保持紧凑
-  const dense = /variant-editor|bill-scroll|calc-line|map-grid|po-result/.test(html)
+  const dense = /variant-editor|line-editor|bill-scroll|calc-line|map-grid|po-result/.test(html)
     || (html.match(/class="form-group"/g) || []).length >= 3;
   box.classList.toggle('modal-compact', !dense);
   document.getElementById('modal-overlay').classList.add('show');

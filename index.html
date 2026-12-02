@@ -8198,11 +8198,16 @@ function deleteProductField(key) {
 }
 
 /* ---------------- 采购 / 销售清单 ---------------- */
+function purchasePoStatus(r) { return r && r.poStatus === 'has' ? 'has' : 'none'; }
 function statusTags(r, page) {
   page = page || 'purchases';
   const btn = (field, val, on, label, cls) =>
     `<button class="st-pill ${cls || ''} ${on ? 'on' : ''}" data-field="${field}" data-val="${val}" title="点击切换" onclick="setBillStatus('${page}','${r.id}','${field}','${val}',this)">${label}</button>`;
-  // 两组状态：上组「未做单 / 已做单」，下组「未结算 / 已结算」
+  // 采购三组状态：有/无采购订单 → 未/已做单 → 未/已结算；销售保持两组
+  const poGroup = page === 'purchases' ? `<span class="se-status">`
+    + btn('poStatus', 'none', purchasePoStatus(r) === 'none', '无采购订单')
+    + btn('poStatus', 'has', purchasePoStatus(r) === 'has', '有采购订单', 'ret')
+    + `</span>` : '';
   const makeGroup = `<span class="se-status">`
     + btn('makeStatus', 'unmade', r.makeStatus !== 'made', '未做单')
     + btn('makeStatus', 'made', r.makeStatus === 'made', '已做单', 'ret')
@@ -8211,10 +8216,11 @@ function statusTags(r, page) {
     + btn('payStatus', 'unsettled', r.payStatus !== 'settled', '未结算')
     + btn('payStatus', 'settled', r.payStatus === 'settled', '已结算', 'ret')
     + `</span>`;
-  return `<span class="se-status-wrap">${makeGroup}${payGroup}</span>`;
+  return `<span class="se-status-wrap">${poGroup}${makeGroup}${payGroup}</span>`;
 }
 function setBillStatus(page, id, field, val, btn) {
-  if (field !== 'payStatus' && field !== 'makeStatus') return;
+  if (field !== 'payStatus' && field !== 'makeStatus' && !(field === 'poStatus' && page === 'purchases')) return;
+  if (field === 'poStatus') val = val === 'has' ? 'has' : 'none';
   const arr = page === 'sales' ? Store.getSales() : Store.getPurchases();
   const it = arr.find(x => x.id === id);
   if (!it) return;
@@ -8227,7 +8233,9 @@ function setBillStatus(page, id, field, val, btn) {
     group.querySelectorAll('.st-pill').forEach(b => {
       const f = b.getAttribute('data-field'), v = b.getAttribute('data-val');
       if (!f) return;
-      const on = f === 'payStatus' ? it.payStatus === v : it.makeStatus === v;
+      const on = f === 'payStatus' ? it.payStatus === v
+        : f === 'poStatus' ? purchasePoStatus(it) === v
+        : it.makeStatus === v;
       b.classList.toggle('on', on);
     });
   } else {
@@ -8249,8 +8257,14 @@ function billDateFields(prefix, r) {
     <div class="form-group"><label>系统单据日期</label>${datePickerHtml(prefix + '_bill', (r && r.billDate) || '', '选择日期')}</div>`;
 }
 
-function billStatusFields(prefix, r) {
+function billStatusFields(prefix, r, withPo) {
   return `
+    ${withPo ? `<div class="form-group"><label>采购订单</label>
+      <select class="input" id="${prefix}_po">
+        <option value="none" ${purchasePoStatus(r) !== 'has' ? 'selected' : ''}>无采购订单</option>
+        <option value="has" ${purchasePoStatus(r) === 'has' ? 'selected' : ''}>有采购订单</option>
+      </select>
+    </div>` : ''}
     <div class="form-group"><label>结算状态</label>
       <select class="input" id="${prefix}_pay">
         <option value="unsettled" ${!r || r.payStatus !== 'settled' ? 'selected' : ''}>未结算</option>
@@ -8269,6 +8283,7 @@ function readBillCommon(prefix) {
   const val = id => (document.getElementById(prefix + '_' + id) || {}).value || '';
   const price = parseFloat(val('price')) || 0;
   const detail = billParsedLines(prefix, '', parseFloat(val('qty')) || 0, price);
+  const poEl = document.getElementById(prefix + '_po');
   return {
     qty: detail.length ? detail.reduce((n, l) => n + (Number(l.qty) || 0), 0) : (parseFloat(val('qty')) || 0),
     unitPrice: price,
@@ -8278,7 +8293,8 @@ function readBillCommon(prefix) {
     billDate: val('bill'),
     payStatus: val('pay') || 'unsettled',
     makeStatus: val('make') || 'unmade',
-    note: val('note')
+    note: val('note'),
+    ...(poEl ? { poStatus: poEl.value === 'has' ? 'has' : 'none' } : {})
   };
 }
 
@@ -8460,16 +8476,20 @@ function batchStatusTags(batchId, r) {
   r = r || {};
   const btn = (field, val, on, label, cls) =>
     `<button class="st-pill ${cls || ''} ${on ? 'on' : ''}" data-field="${field}" data-val="${val}" title="点击切换整份清单状态" onclick="setBatchStatus('${escAttr(batchId)}','${field}','${val}',this)">${label}</button>`;
+  const po = `<span class="se-status">`
+    + btn('poStatus', 'none', purchasePoStatus(r) === 'none', '无采购订单')
+    + btn('poStatus', 'has', purchasePoStatus(r) === 'has', '有采购订单', 'ret') + `</span>`;
   const make = `<span class="se-status">`
     + btn('makeStatus', 'unmade', r.makeStatus !== 'made', '未做单')
     + btn('makeStatus', 'made', r.makeStatus === 'made', '已做单', 'ret') + `</span>`;
   const pay = `<span class="se-status">`
     + btn('payStatus', 'unsettled', r.payStatus !== 'settled', '未结算')
     + btn('payStatus', 'settled', r.payStatus === 'settled', '已结算', 'ret') + `</span>`;
-  return `<span class="se-status-wrap">${make}${pay}</span>`;
+  return `<span class="se-status-wrap">${po}${make}${pay}</span>`;
 }
 function setBatchStatus(batchId, field, val, btn) {
-  if (field !== 'payStatus' && field !== 'makeStatus') return;
+  if (field !== 'payStatus' && field !== 'makeStatus' && field !== 'poStatus') return;
+  if (field === 'poStatus') val = val === 'has' ? 'has' : 'none';
   const arr = Store.getPurchases();
   arr.forEach(r => { if (purchaseBatchIdOf(r) === batchId) r[field] = val; });
   Store.savePurchases(arr);
@@ -8505,6 +8525,7 @@ function pbCommonFields(seed) {
     billDate: s.billDate || '',
     payStatus: s.payStatus || 'unsettled',
     makeStatus: s.makeStatus || 'unmade',
+    poStatus: purchasePoStatus(s),
     note: s.note || ''
   };
 }
@@ -8517,6 +8538,7 @@ function pbApplyCommon(rows, common) {
     r.billDate = common.billDate;
     r.payStatus = common.payStatus;
     r.makeStatus = common.makeStatus;
+    r.poStatus = purchasePoStatus(common);
     r.note = common.note;
   });
 }
@@ -8562,8 +8584,8 @@ function pbRecordFromAgg(a, common) {
 }
 function pbModalHtml(title) {
   const c = pbDraft.common;
-  const statusOpts = (id, cur, off, on, onLabel, offLabel) => `
-    <label>${onLabel === '已结算' ? '结算状态' : '做单状态'}</label>
+  const statusOpts = (id, cur, off, on, onLabel, offLabel, label) => `
+    <label>${label || (onLabel === '已结算' ? '结算状态' : '做单状态')}</label>
     <select class="input" id="pb_${id}">
       <option value="${off}" ${cur !== on ? 'selected' : ''}>${offLabel}</option>
       <option value="${on}" ${cur === on ? 'selected' : ''}>${onLabel}</option>
@@ -8584,6 +8606,7 @@ function pbModalHtml(title) {
     </div>
     <div class="calc-line">
       ${statusOpts('pay', c.payStatus, 'unsettled', 'settled', '已结算', '未结算')}
+      ${statusOpts('po', c.poStatus, 'none', 'has', '有采购订单', '无采购订单', '采购订单')}
       ${statusOpts('make', c.makeStatus, 'unmade', 'made', '已做单', '未做单')}
     </div>
     <div class="pb-section">添加产品（按产品名称选择）</div>
@@ -8625,6 +8648,7 @@ function pbReadCommon() {
     billDate: val('bill'),
     payStatus: val('pay') || 'unsettled',
     makeStatus: val('make') || 'unmade',
+    poStatus: val('po') === 'has' ? 'has' : 'none',
     note: val('note')
   };
 }
@@ -8874,7 +8898,7 @@ function openPurchaseBatchEdit(batchId) {
     <div class="modal-title">✏️ 编辑采购清单</div>
     <div class="form-group"><label>清单名称</label><input type="text" class="input" id="pbe_name" value="${escAttr(first.batchName || '')}"></div>
     ${billDateFields('pbe', first)}
-    ${billStatusFields('pbe', first)}
+    ${billStatusFields('pbe', first, true)}
     <div class="form-group"><label>单据编号</label><input type="text" class="input" id="pbe_billno" value="${escAttr(first.billNo || '')}" placeholder="可留空"></div>
     <div class="form-group"><label>备注</label><textarea class="input" id="pbe_note" rows="2">${escHtml(first.note || '')}</textarea></div>
     <div class="modal-actions">
@@ -8895,6 +8919,7 @@ function savePurchaseBatchEdit(batchId) {
     r.billDate = val('pbe_bill');
     r.payStatus = val('pbe_pay') || 'unsettled';
     r.makeStatus = val('pbe_make') || 'unmade';
+    r.poStatus = val('pbe_po') === 'has' ? 'has' : 'none';
     r.note = val('pbe_note');
     n++;
   });
@@ -8912,7 +8937,7 @@ function openPurchaseAddProducts(batchId) {
   const seed = {
     batchName: first.batchName, billNo: first.billNo, orderDate: first.orderDate,
     deliveryDate: first.deliveryDate, billDate: first.billDate,
-    payStatus: first.payStatus, makeStatus: first.makeStatus, note: first.note
+    payStatus: first.payStatus, makeStatus: first.makeStatus, poStatus: purchasePoStatus(first), note: first.note
   };
   pbDraft = { mode: 'append', batchId, items: [], common: pbCommonFields(seed), batchCreatedAt: first.batchCreatedAt || '', kw: '' };
   showModal(pbModalHtml('✏️ 追加产品到清单 · ' + (first.batchName || '')));
@@ -8999,7 +9024,7 @@ function openPurchaseModal(id) {
     </div>
     <div style="height:14px;"></div>
     ${billDateFields('pu', r)}
-    ${billStatusFields('pu', r)}
+    ${billStatusFields('pu', r, true)}
     <div class="form-group"><label>备注</label><textarea class="input" id="pu_note" rows="2" placeholder="可留空">${escHtml(r ? r.note : '')}</textarea></div>
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal()">取消</button>
@@ -11297,13 +11322,16 @@ function clearBillSel(page) {
 function applyBillSelStatus(page, field, val) {
   const sel = billSel(page);
   if (!sel.size) { showToast('请先勾选要操作的记录'); return; }
+  if (field === 'poStatus' && page === 'purchases') val = val === 'has' ? 'has' : 'none';
   const arr = billListOf(page);
   let n = 0;
   arr.forEach(r => { if (sel.has(r.id)) { r[field] = val; n++; } });
   saveBillList(page, arr);
   refreshBillGroups(page);
   if (page === 'purchases' && field === 'payStatus') refreshPurchaseStats();
-  const label = field === 'payStatus' ? (val === 'settled' ? '已结算' : '未结算') : (val === 'made' ? '已做单' : '未做单');
+  const label = field === 'payStatus' ? (val === 'settled' ? '已结算' : '未结算')
+    : field === 'poStatus' ? (val === 'has' ? '有采购订单' : '无采购订单')
+    : (val === 'made' ? '已做单' : '未做单');
   showToast('已把 ' + n + ' 条记录设为「' + label + '」');
 }
 // 批量编辑信息
@@ -11470,6 +11498,8 @@ function billBatchBar(page) {
   return `<div class="bill-batch-bar">
     <span class="bbb-count">已选 <b>${sel.size}</b> 条</span>
     <span class="bbb-label">批量设为：</span>
+    ${page === 'purchases' ? `<button class="btn btn-outline btn-sm" onclick="applyBillSelStatus('${page}','poStatus','has')">有采购订单</button>
+    <button class="btn btn-outline btn-sm" onclick="applyBillSelStatus('${page}','poStatus','none')">无采购订单</button>` : ''}
     <button class="btn btn-outline btn-sm" onclick="applyBillSelStatus('${page}','makeStatus','made')">已做单</button>
     <button class="btn btn-outline btn-sm" onclick="applyBillSelStatus('${page}','makeStatus','unmade')">未做单</button>
     <button class="btn btn-outline btn-sm" onclick="applyBillSelStatus('${page}','payStatus','settled')">已结算</button>

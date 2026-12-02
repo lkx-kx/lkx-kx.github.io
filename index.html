@@ -3417,6 +3417,18 @@ body {
 .bill-card-status .se-status-wrap { flex-direction: column; gap: 4px; }
 .bill-card-del { position: absolute; top: 9px; right: 9px; padding: 2px 7px; font-size: 12px; }
 .bill-card-check { position: absolute; top: 13px; left: 12px; }
+/* 清单历史：折叠板块 */
+.bill-history-card { margin-top: 16px; }
+.bill-history-head { margin-bottom: 0; padding: 14px 16px; cursor: pointer; user-select: none; border-radius: 8px; }
+.bill-history-head:hover { background: var(--cream-bg); }
+.bill-history-card.open .bill-history-head { border-bottom: 1px solid var(--border-soft); border-radius: 8px 8px 0 0; }
+.bill-history-card .section-title { display: flex; align-items: center; gap: 8px; }
+.bill-history-card .bill-date-chev { transform: rotate(-45deg); }
+.bill-history-card.open .bill-date-chev { transform: rotate(45deg); }
+.history-badge { display: inline-block; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--cream-bg); color: var(--text-sub); font-size: 12px; font-weight: 700; text-align: center; }
+.history-summary { display: flex; align-items: center; gap: 12px; color: var(--accent-caramel); white-space: nowrap; }
+.history-summary b { font-size: 14px; }
+.bill-history-body { padding: 14px; }
 .bill-detail-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; color: var(--text-sub); margin: 4px 0 12px; }
 .bill-detail-meta b { color: var(--text-main); font-weight: 600; }
 .bill-table .bill-actions .btn { white-space: nowrap; }
@@ -8224,9 +8236,15 @@ function setBillStatus(page, id, field, val, btn) {
   const arr = page === 'sales' ? Store.getSales() : Store.getPurchases();
   const it = arr.find(x => x.id === id);
   if (!it) return;
+  const wasArchived = billArchived(it);
   it[field] = val;
   if (page === 'sales') Store.saveSales(arr); else Store.savePurchases(arr);
-  if (page === 'purchases' && field === 'payStatus') refreshPurchaseStats();
+  if (wasArchived !== billArchived(it)) {
+    refreshBillViews(page);
+    showToast(billArchived(it) ? '已做单且已结算，清单已归档到「清单历史」' : '清单已从历史恢复到当前清单');
+    return;
+  }
+  if (page === 'purchases') refreshPurchaseStats(); else refreshSalesStats();
   // 只更新当前状态组，避免整页重绘造成闪烁
   const group = btn && btn.closest ? btn.closest('.se-status') : null;
   if (group) {
@@ -8363,6 +8381,20 @@ function purchaseUnsettledSupplierTotals(list) {
   });
   return Array.from(map, ([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
 }
+// 清单归档：同时满足「已做单 + 已结算」即进入清单历史；状态回退后自动回到当前清单
+function billArchived(r) { return !!r && r.makeStatus === 'made' && r.payStatus === 'settled'; }
+function activeBills(page, list) { return (list || []).filter(r => !billArchived(r)); }
+function historyBills(page, list) { return (list || []).filter(billArchived); }
+function purchaseBatchArchived(batch) {
+  return !!(batch && batch.rows && batch.rows.length) && batch.rows.every(billArchived);
+}
+function purchaseHistoryBatches(list) {
+  return purchaseBatchList(list).filter(purchaseBatchArchived);
+}
+function historyDisplayBills(page, list) {
+  if (page !== 'purchases') return historyBills(page, list);
+  return purchaseHistoryBatches(list).reduce((all, b) => all.concat(b.rows), []);
+}
 function purchaseStatsHtml(list) {
   const batches = purchaseBatchList(list);
   const total = (list || []).reduce((s, r) => s + (Number(r.total) || 0), 0);
@@ -8389,7 +8421,7 @@ function purchaseUnsettledHtml(list) {
 function refreshPurchaseStats() {
   const host = document.getElementById('purchase-summary');
   if (!host) return;
-  const list = Store.getPurchases();
+  const list = activeBills('purchases', Store.getPurchases());
   host.innerHTML = purchaseStatsHtml(list) + purchaseUnsettledHtml(list);
 }
 function purchaseBatchList(arr) {
@@ -8422,7 +8454,8 @@ function purchaseBatchList(arr) {
 }
 function renderPurchases(container) {
   const list = Store.getPurchases();
-  const batches = purchaseBatchList(list);
+  const active = activeBills('purchases', list);
+  const batches = purchaseBatchList(active);
   container.innerHTML = `
     ${supplierOptionsHtml('partner_supplier_options')}
     <div class="page-header">
@@ -8431,15 +8464,60 @@ function renderPurchases(container) {
       <span class="ph-desc">一次录入或导入 = 一份清单 · 清单内可增减产品</span>
       <button class="search-trigger" style="margin-left:auto;" onclick="openCommandPalette()">🔍 搜索 <span class="kbd">⌘K</span></button>
     </div>
-    <div id="purchase-summary">${purchaseStatsHtml(list)}${purchaseUnsettledHtml(list)}</div>
+    <div id="purchase-summary">${purchaseStatsHtml(active)}${purchaseUnsettledHtml(active)}</div>
     <div class="card">
       <div class="bill-toolbar">
         <button class="btn btn-primary" onclick="openPurchaseBatchModal()">➕ 新增采购清单</button>
         <button class="btn btn-text btn-sm" id="bill-sel-mode-purchases" onclick="toggleBillSelectMode('purchases')">批量选择</button>
       </div>
-      ${batches.length ? purchaseBatchGroups(batches) : emptyState('🛒', '还没有采购清单', '点击「新增采购清单」，可一次多选多个产品或导入订单附件明细表。')}
+      ${batches.length ? purchaseBatchGroups(batches) : emptyState('🛒', '暂无进行中的采购清单', '点击「新增采购清单」录入；已做单且已结算的清单会收纳到下方「清单历史」。')}
     </div>
+    ${billHistoryHtml('purchases', list)}
   `;
+}
+const _billHistoryOpen = { purchases: false, sales: false };
+function billHistoryCards(page, list) {
+  if (!list || !list.length) return emptyState('🗂️', '暂无清单历史', '清单同时标记「已做单」和「已结算」后，会自动归档到这里。');
+  return page === 'purchases'
+    ? purchaseBatchGroupsInner(purchaseHistoryBatches(list), false)
+    : salesListGroupsInner(list, false);
+}
+function billHistoryCount(page, list) {
+  return page === 'purchases' ? purchaseHistoryBatches(list).length : (list || []).length;
+}
+function billHistoryHtml(page, list) {
+  const archived = historyDisplayBills(page, list);
+  const open = !!_billHistoryOpen[page];
+  const unit = page === 'purchases' ? '采购清单' : '销售清单';
+  return `<div class="card bill-history-card ${open ? 'open' : ''}" id="bill-history-card-${page}">
+    <div class="section-head bill-history-head" role="button" tabindex="0"
+         onclick="toggleBillHistory('${page}')"
+         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBillHistory('${page}');}">
+      <div>
+        <div class="section-title">清单历史 <span class="history-badge" id="bill-history-count-${page}">${billHistoryCount(page, archived)}</span></div>
+        <div class="section-sub">已做单且已结算的${unit}自动归档 · 状态改回未做单或未结算即恢复</div>
+      </div>
+      <div class="history-summary"><b id="bill-history-total-${page}">${money(archived.reduce((s, r) => s + (Number(r.total) || 0), 0))}</b><span class="bill-date-chev chev-line"></span></div>
+    </div>
+    <div id="bill-history-${page}" class="bill-history-body">${open ? billHistoryCards(page, archived) : ''}</div>
+  </div>`;
+}
+function refreshBillHistory(page) {
+  const card = document.getElementById('bill-history-card-' + page);
+  if (!card) { renderPage(page); return; }
+  const archived = historyDisplayBills(page, billListOf(page));
+  const open = !!_billHistoryOpen[page];
+  card.classList.toggle('open', open);
+  const countEl = document.getElementById('bill-history-count-' + page);
+  if (countEl) countEl.textContent = billHistoryCount(page, archived);
+  const totalEl = document.getElementById('bill-history-total-' + page);
+  if (totalEl) totalEl.textContent = money(archived.reduce((s, r) => s + (Number(r.total) || 0), 0));
+  const host = document.getElementById('bill-history-' + page);
+  if (host) host.innerHTML = open ? billHistoryCards(page, archived) : '';
+}
+function toggleBillHistory(page) {
+  _billHistoryOpen[page] = !_billHistoryOpen[page];
+  refreshBillHistory(page);
 }
 function purchaseBatchGroups(batches) {
   return `<div class="bill-date-groups" id="bill-date-groups-purchases">${purchaseBatchGroupsInner(batches)}</div>`;
@@ -8451,11 +8529,11 @@ function billRowsQty(rows) {
 function saleTotalQty(r) {
   return (r.lines && r.lines.length) ? billRowsQty(r.lines) : (Number(r.qty) || 0);
 }
-function purchaseBatchGroupsInner(batches) {
-  batches = batches || purchaseBatchList(Store.getPurchases());
+function purchaseBatchGroupsInner(batches, withBar) {
+  batches = batches || purchaseBatchList(activeBills('purchases', Store.getPurchases()));
   const sel = billSel('purchases');
-  const mode = !!_billSelectMode.purchases;
-  return `${billBatchBar('purchases')}<div class="bill-card-grid">${batches.map(b => {
+  const mode = withBar !== false && !!_billSelectMode.purchases;
+  return `${withBar === false ? '' : billBatchBar('purchases')}<div class="bill-card-grid">${batches.map(b => {
     const first = b.rows[0] || {};
     const groupOn = b.rows.length > 0 && b.rows.every(r => sel.has(r.id));
     return `
@@ -8491,8 +8569,16 @@ function setBatchStatus(batchId, field, val, btn) {
   if (field !== 'payStatus' && field !== 'makeStatus' && field !== 'poStatus') return;
   if (field === 'poStatus') val = val === 'has' ? 'has' : 'none';
   const arr = Store.getPurchases();
-  arr.forEach(r => { if (purchaseBatchIdOf(r) === batchId) r[field] = val; });
+  const rows = arr.filter(r => purchaseBatchIdOf(r) === batchId);
+  if (!rows.length) return;
+  const wasArchived = rows.every(billArchived);
+  rows.forEach(r => { r[field] = val; });
   Store.savePurchases(arr);
+  if (wasArchived !== rows.every(billArchived)) {
+    refreshBillViews('purchases');
+    showToast(billArchived(rows[0]) ? '已做单且已结算，清单已归档到「清单历史」' : '清单已从历史恢复到当前清单');
+    return;
+  }
   refreshPurchaseStats();
   const group = btn && btn.closest ? btn.closest('.se-status') : null;
   if (group) {
@@ -9094,7 +9180,8 @@ function deletePurchase(id) {
 
 /* ---- 销售清单 ---- */
 function renderSales(container) {
-  const list = Store.getSales();
+  const all = Store.getSales();
+  const list = activeBills('sales', all);
   const total = list.reduce((s, r) => s + (Number(r.total) || 0), 0);
   const unsettled = list.filter(r => r.payStatus !== 'settled').length;
   const unmade = list.filter(r => r.makeStatus !== 'made').length;
@@ -9105,7 +9192,7 @@ function renderSales(container) {
       <span class="ph-desc">关联产品库与采购清单 · 销售单价自动带出</span>
       <button class="search-trigger" style="margin-left:auto;" onclick="openCommandPalette()">🔍 搜索 <span class="kbd">⌘K</span></button>
     </div>
-    <div class="bill-stats">
+    <div class="bill-stats" id="sales-summary">
       <div class="bill-stat"><div class="bs-label">销售记录</div><div class="bs-val">${list.length}</div></div>
       <div class="bill-stat"><div class="bs-label">销售总金额</div><div class="bs-val accent">${money(total)}</div></div>
       <div class="bill-stat"><div class="bs-label">未结算</div><div class="bs-val">${unsettled}</div></div>
@@ -9116,9 +9203,21 @@ function renderSales(container) {
         <button class="btn btn-primary" onclick="openSalesModal()">➕ 新增销售</button>
         <button class="btn btn-text btn-sm" id="bill-sel-mode-sales" onclick="toggleBillSelectMode('sales')">批量选择</button>
       </div>
-      ${list.length ? billDateGroups('sales', list) : emptyState('💰', '还没有销售记录', '点击「新增销售」关联产品或采购清单，即可自动带出销售单价。')}
+      ${list.length ? billDateGroups('sales', list) : emptyState('💰', '暂无进行中的销售清单', '点击「新增销售」录入；已做单且已结算的清单会收纳到下方「清单历史」。')}
     </div>
+    ${billHistoryHtml('sales', all)}
   `;
+}
+function salesStatsHtml(list) {
+  return `<div class="bill-stat"><div class="bs-label">销售记录</div><div class="bs-val">${list.length}</div></div>
+    <div class="bill-stat"><div class="bs-label">销售总金额</div><div class="bs-val accent">${money(list.reduce((s, r) => s + (Number(r.total) || 0), 0))}</div></div>
+    <div class="bill-stat"><div class="bs-label">未结算</div><div class="bs-val">${list.filter(r => r.payStatus !== 'settled').length}</div></div>
+    <div class="bill-stat"><div class="bs-label">未做单</div><div class="bs-val">${list.filter(r => r.makeStatus !== 'made').length}</div></div>`;
+}
+function refreshSalesStats() {
+  const host = document.getElementById('sales-summary');
+  if (!host) return;
+  host.innerHTML = salesStatsHtml(activeBills('sales', Store.getSales()));
 }
 
 function parseSalesLines(text, spec, qty, price) {
@@ -11300,6 +11399,17 @@ function refreshBillGroups(page) {
   if (!host) { renderPage(page); return; }
   host.innerHTML = billGroupsInner(page, billListOf(page));
 }
+function pruneBillSel(page) {
+  const archived = new Set(historyDisplayBills(page, billListOf(page)).map(r => r.id));
+  const sel = billSel(page);
+  Array.from(sel).forEach(id => { if (archived.has(id)) sel.delete(id); });
+}
+function refreshBillViews(page) {
+  pruneBillSel(page);
+  refreshBillGroups(page);
+  refreshBillHistory(page);
+  if (page === 'purchases') refreshPurchaseStats(); else refreshSalesStats();
+}
 function toggleBillSel(page, id, checked) {
   const sel = billSel(page);
   if (checked) sel.add(id); else sel.delete(id);
@@ -11327,8 +11437,7 @@ function applyBillSelStatus(page, field, val) {
   let n = 0;
   arr.forEach(r => { if (sel.has(r.id)) { r[field] = val; n++; } });
   saveBillList(page, arr);
-  refreshBillGroups(page);
-  if (page === 'purchases' && field === 'payStatus') refreshPurchaseStats();
+  refreshBillViews(page);
   const label = field === 'payStatus' ? (val === 'settled' ? '已结算' : '未结算')
     : field === 'poStatus' ? (val === 'has' ? '有采购订单' : '无采购订单')
     : (val === 'made' ? '已做单' : '未做单');
@@ -11405,8 +11514,16 @@ function deleteBillSel(page) {
 // 采购按清单批次折叠；销售按每条销售清单折叠（一份采购清单对应一份销售清单，不按日期合并）
 const _billDateOpen = {};
 function billGroupsInner(page, list) {
-  if (page === 'sales') return salesListGroupsInner(list);
-  if (page === 'purchases') return purchaseBatchGroupsInner(purchaseBatchList(list || Store.getPurchases()));
+  if (page === 'sales') {
+    const active = activeBills('sales', list || Store.getSales());
+    return active.length ? salesListGroupsInner(active)
+      : emptyState('💰', '暂无进行中的销售清单', '已做单且已结算的清单会收纳到下方「清单历史」。');
+  }
+  if (page === 'purchases') {
+    const batches = purchaseBatchList(activeBills('purchases', list || Store.getPurchases()));
+    return batches.length ? purchaseBatchGroupsInner(batches)
+      : emptyState('🛒', '暂无进行中的采购清单', '已做单且已结算的清单会收纳到下方「清单历史」。');
+  }
   return billDateGroupsInner(page, list);
 }
 function billDateGroups(page, list) {
@@ -11415,14 +11532,14 @@ function billDateGroups(page, list) {
 function salesListName(r) {
   return r.batchName || r.productName || r.linkLabel || '销售清单';
 }
-function salesListGroupsInner(list) {
-  list = list || Store.getSales();
-  const mode = !!_billSelectMode.sales;
+function salesListGroupsInner(list, withBar) {
+  list = list || activeBills('sales', Store.getSales());
+  const mode = withBar !== false && !!_billSelectMode.sales;
   const sel = billSel('sales');
   const rows = list.slice().sort((a, b) =>
     (b.orderDate || '').localeCompare(a.orderDate || '') ||
     String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-  return billBatchBar('sales') + `<div class="bill-card-grid">${rows.map(r => {
+  return (withBar === false ? '' : billBatchBar('sales')) + `<div class="bill-card-grid">${rows.map(r => {
     const count = (r.lines && r.lines.length) || 1;
     const qty = saleTotalQty(r);
     return `
